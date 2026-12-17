@@ -7,6 +7,7 @@ import re
 from datetime import date
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
 from jsonschema import Draft202012Validator
@@ -263,6 +264,16 @@ class MarketProfileLoader:
                 reason="default_value is required when contract_multiplier.mode is 'fixed'",
             )
 
+        tz_name = str(raw["timezone"])
+        try:
+            ZoneInfo(tz_name)
+        except (ZoneInfoNotFoundError, ValueError, KeyError) as exc:
+            raise MarketProfileValidationError(
+                file_name=file_name,
+                field="timezone",
+                reason=f"invalid IANA timezone '{tz_name}'",
+            ) from exc
+
         enabled = bool(raw["enabled"])
         go_live = bool(raw["go_live"])
         if go_live:
@@ -287,4 +298,14 @@ class MarketProfileLoader:
                     reason=f"go_live cannot be true while '{_TODO_LEGAL_MARKER}' markers remain",
                 )
 
-        return _build_profile(raw, file_name=file_name)
+        try:
+            return _build_profile(raw, file_name=file_name)
+        except MarketProfileValidationError:
+            raise
+        except (ValueError, KeyError, TypeError) as exc:
+            field_name = str(exc.args[0]) if isinstance(exc, KeyError) and exc.args else "$root"
+            raise MarketProfileValidationError(
+                file_name=file_name,
+                field=field_name,
+                reason=str(exc),
+            ) from exc

@@ -17,6 +17,22 @@ from options_copilot.core.canonical.models import (
     Underlying,
     UnderlyingBar,
 )
+from options_copilot.core.errors import UnderlyingNotFoundError
+
+_US_MARKET_CODE = "us"
+_US_CURRENCY = "USD"
+
+
+def _require_us_market(market_code: str, *, entity: str) -> None:
+    if market_code != _US_MARKET_CODE:
+        raise ValueError(
+            f"US adapter received {entity} with unexpected market_code {market_code!r}."
+        )
+
+
+def _require_usd_currency(currency: str, *, entity: str) -> None:
+    if currency != _US_CURRENCY:
+        raise ValueError(f"US adapter received {entity} with unexpected currency {currency!r}.")
 
 
 def _normalize_contract_id(raw_symbol: str) -> str:
@@ -25,6 +41,7 @@ def _normalize_contract_id(raw_symbol: str) -> str:
 
 
 def _normalize_snapshot(snapshot: ChainSnapshot) -> ChainSnapshot:
+    _require_us_market(snapshot.market_code, entity="ChainSnapshot")
     cleaned = _normalize_contract_id(snapshot.contract_id)
     if cleaned == snapshot.contract_id:
         return snapshot
@@ -93,8 +110,11 @@ class UsMarketDataAdapter:
         self, market_code: str, ticker: str, as_of_date: date, cutoff: datetime
     ) -> Underlying:
         if market_code != self.market_code:
-            raise LookupError(f"Unsupported market_code {market_code!r} for US adapter.")
+            raise UnderlyingNotFoundError
         candidates = await self._historical.fetch_underlyings(ticker, as_of_date, cutoff)
+        for candidate in candidates:
+            _require_us_market(candidate.market_code, entity="Underlying")
+            _require_usd_currency(candidate.currency, entity="Underlying")
         eligible = [
             u
             for u in candidates
@@ -103,9 +123,7 @@ class UsMarketDataAdapter:
             and (u.effective_end_date is None or u.effective_end_date >= as_of_date)
         ]
         if not eligible:
-            raise LookupError(
-                f"No underlying found for ticker {ticker!r} as of {as_of_date} (cutoff {cutoff})."
-            )
+            raise UnderlyingNotFoundError
         return max(eligible, key=lambda u: (u.known_at_ts_utc, u.effective_start_date))
 
     async def get_latest_chain(self, underlying_ticker: str) -> Sequence[ChainSnapshot]:
@@ -124,23 +142,31 @@ class UsMarketDataAdapter:
         raw = await self._historical.fetch_underlying_history(
             underlying_id, start_date, end_date, cutoff
         )
+        for bar in raw:
+            _require_us_market(bar.market_code, entity="UnderlyingBar")
         return tuple(b for b in raw if b.known_at_ts_utc <= cutoff)
 
     async def get_calendar(
         self, start_date: date, end_date: date, cutoff: datetime
     ) -> Sequence[date]:
+        # Returns plain trading-day dates without per-row known_at_ts_utc metadata;
+        # point-in-time cutoff filtering (e.g. unscheduled closures) is enforced by the sub-client.
         return tuple(await self._historical.fetch_calendar(start_date, end_date, cutoff))
 
     async def get_risk_free_curve(
         self, as_of_date: date, cutoff: datetime
     ) -> Sequence[RiskFreeRatePoint]:
         raw = await self._historical.fetch_risk_free_curve(as_of_date, cutoff)
+        for point in raw:
+            _require_us_market(point.market_code, entity="RiskFreeRatePoint")
         return tuple(p for p in raw if p.known_at_ts_utc <= cutoff)
 
     async def get_corporate_events(
         self, underlying_id: UUID, start_date: date, end_date: date, cutoff: datetime
     ) -> Sequence[CorporateEvent]:
         raw = await self._events.fetch_corporate_events(underlying_id, start_date, end_date, cutoff)
+        for event in raw:
+            _require_us_market(event.market_code, entity="CorporateEvent")
         return tuple(e for e in raw if e.known_at_ts_utc <= cutoff)
 
     async def get_corporate_actions(
@@ -149,10 +175,15 @@ class UsMarketDataAdapter:
         raw = await self._events.fetch_corporate_actions(
             underlying_id, start_date, end_date, cutoff
         )
+        for action in raw:
+            _require_us_market(action.market_code, entity="CorporateAction")
         return tuple(a for a in raw if a.known_at_ts_utc <= cutoff)
 
     async def get_dividends(
         self, underlying_id: UUID, start_date: date, end_date: date, cutoff: datetime
     ) -> Sequence[Dividend]:
         raw = await self._events.fetch_dividends(underlying_id, start_date, end_date, cutoff)
+        for div in raw:
+            _require_us_market(div.market_code, entity="Dividend")
+            _require_usd_currency(div.currency, entity="Dividend")
         return tuple(d for d in raw if d.known_at_ts_utc <= cutoff)

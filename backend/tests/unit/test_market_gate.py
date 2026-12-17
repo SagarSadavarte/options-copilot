@@ -216,3 +216,59 @@ def test_system_clock_returns_utc_aware_datetime_and_date() -> None:
     assert now.utcoffset() == timedelta(0)
     assert isinstance(today, date)
     assert now.astimezone(UTC).date() == today
+
+
+class _InstantClock:
+    def __init__(self, instant_utc: datetime) -> None:
+        self._instant = instant_utc
+
+    def now_utc(self) -> datetime:
+        return self._instant
+
+    def today_utc(self) -> date:
+        return self._instant.date()
+
+
+@pytest.mark.parametrize(
+    ("tz_name", "utc_instant", "expected_visible"),
+    [
+        # 2026-06-15T02:00Z is 2026-06-14 22:00 EDT (day before effective_date 2026-06-15)
+        ("America/New_York", datetime(2026, 6, 15, 2, 0, tzinfo=UTC), False),
+        # 2026-06-15T04:00Z is 2026-06-15 00:00 EDT (same day as effective_date)
+        ("America/New_York", datetime(2026, 6, 15, 4, 0, tzinfo=UTC), True),
+        # 2026-06-14T16:00Z is 2026-06-15 01:00 JST (already effective_date in Tokyo)
+        ("Asia/Tokyo", datetime(2026, 6, 14, 16, 0, tzinfo=UTC), True),
+        # 2026-06-14T14:59Z is 2026-06-14 23:59 JST (still day before in Tokyo)
+        ("Asia/Tokyo", datetime(2026, 6, 14, 14, 59, tzinfo=UTC), False),
+    ],
+)
+def test_prod_effective_date_uses_market_local_date(
+    tz_name: str,
+    utc_instant: datetime,
+    expected_visible: bool,
+) -> None:
+    base = MarketProfileLoader.load_all(REAL_MARKETS_DIR).get("us")
+    assert base is not None
+    profile = dataclasses.replace(
+        base,
+        market_code="uk",
+        enabled=True,
+        go_live=True,
+        effective_date=EFFECTIVE_DATE,
+        timezone=tz_name,
+    )
+    gate = MarketGate(
+        MarketProfileRegistry({"uk": profile}),
+        app_env=AppEnv.PROD,
+        clock=_InstantClock(utc_instant),
+    )
+    assert gate.is_visible(profile) is expected_visible
+
+
+def test_staging_follows_dev_visibility_rules_per_design() -> None:
+    """design.md §6 & deployment.md: STAGING allows go_live=False (same as DEV)."""
+    reg = _sample_registry(include_live=False)
+    dev_gate = MarketGate(reg, app_env=AppEnv.DEV, clock=_FixedClock(DAY_BEFORE))
+    staging_gate = MarketGate(reg, app_env=AppEnv.STAGING, clock=_FixedClock(DAY_BEFORE))
+    assert dev_gate.list_visible() == staging_gate.list_visible()
+    assert [p.market_code for p in staging_gate.list_visible()] == ["us"]

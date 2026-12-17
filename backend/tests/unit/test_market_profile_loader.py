@@ -212,3 +212,73 @@ def test_rejects_fixed_multiplier_without_default_value(tmp_path: Path) -> None:
         MarketProfileLoader.load_all(tmp_path)
     assert exc_info.value.file_name == "us.yaml"
     assert "contract_multiplier" in exc_info.value.field
+
+
+def test_rejects_invalid_iana_timezone(tmp_path: Path) -> None:
+    _copy_schema(tmp_path)
+    raw = _load_us_raw()
+    raw["timezone"] = "Mars/Olympus_Mons"
+    _write_yaml(tmp_path / "us.yaml", raw)
+
+    with pytest.raises(MarketProfileValidationError) as exc_info:
+        MarketProfileLoader.load_all(tmp_path)
+    assert exc_info.value.file_name == "us.yaml"
+    assert exc_info.value.field == "timezone"
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [ValueError("bad value"), KeyError("missing_key"), TypeError("wrong type")],
+)
+def test_build_profile_errors_are_wrapped_as_validation_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    exc: Exception,
+) -> None:
+    from options_copilot.core.config import loader as loader_mod
+
+    _copy_schema(tmp_path)
+    _write_yaml(tmp_path / "us.yaml", _load_us_raw())
+
+    def _boom(raw: object, *, file_name: str) -> object:
+        raise exc
+
+    monkeypatch.setattr(loader_mod, "_build_profile", _boom)
+
+    with pytest.raises(MarketProfileValidationError) as exc_info:
+        MarketProfileLoader.load_all(tmp_path)
+    assert exc_info.value.file_name == "us.yaml"
+    assert exc_info.value.field
+
+
+def test_allowed_features_is_deep_frozen() -> None:
+    from options_copilot.core.config.market_profile import (
+        ComplianceProfileConfig,
+        ComplianceRulesConfig,
+    )
+
+    source: dict[str, object] = {"flag": True, "nested": {"k": "v"}}
+    cp = ComplianceProfileConfig(
+        jurisdiction="XX",
+        legal_review_status="TODO-legal",
+        disclaimer_text="text",
+        rules=ComplianceRulesConfig((), (), ()),
+        required_labels=(),
+        allowed_features=source,  # type: ignore[arg-type]
+    )
+    assert isinstance(cp.allowed_features, MappingProxyType)
+    assert isinstance(cp.allowed_features["nested"], MappingProxyType)
+
+    source["flag"] = False
+    nested_src = source["nested"]
+    assert isinstance(nested_src, dict)
+    nested_src["k"] = "mutated"
+
+    assert cp.allowed_features["flag"] is True
+    nested_frozen = cp.allowed_features["nested"]
+    assert isinstance(nested_frozen, MappingProxyType)
+    assert nested_frozen["k"] == "v"
+    with pytest.raises(TypeError):
+        cp.allowed_features["flag"] = False  # type: ignore[index]
+    with pytest.raises(TypeError):
+        nested_frozen["k"] = "nope"  # type: ignore[index]

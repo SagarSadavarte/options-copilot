@@ -101,10 +101,19 @@ class ComplianceProfileConfig:
     allowed_features: Mapping[str, bool]
 
     def __post_init__(self) -> None:
+        def _deep_freeze(value: object) -> object:
+            if isinstance(value, Mapping):
+                return MappingProxyType({k: _deep_freeze(v) for k, v in value.items()})
+            if isinstance(value, list):
+                return tuple(_deep_freeze(v) for v in value)
+            if isinstance(value, set):
+                return frozenset(_deep_freeze(v) for v in value)
+            return value
+
         object.__setattr__(
             self,
             "allowed_features",
-            MappingProxyType(dict(self.allowed_features)),
+            _deep_freeze(self.allowed_features),
         )
 
 

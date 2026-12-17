@@ -29,7 +29,7 @@ from options_copilot.core.canonical.models import (
 )
 from options_copilot.core.config.gate import AppEnv, MarketGate
 from options_copilot.core.config.loader import MarketProfileLoader
-from options_copilot.core.errors import MarketUnavailableError
+from options_copilot.core.errors import MarketUnavailableError, UnderlyingNotFoundError
 from options_copilot.core.ports.market_data import MarketDataAdapter
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -95,6 +95,8 @@ class _InMemoryXxAdapter:
     async def resolve_underlying(
         self, market_code: str, ticker: str, as_of_date: date, cutoff: datetime
     ) -> Underlying:
+        if cutoff < KNOWN_AT or market_code != "xx" or ticker != "SYNTH":
+            raise UnderlyingNotFoundError
         return Underlying(
             underlying_id=XX_UNDERLYING_ID,
             market_code=market_code,
@@ -206,3 +208,45 @@ async def test_synthetic_market_xx_loads_passes_gate_and_serves_data(tmp_path: P
     history = await adapter.get_history(XX_UNDERLYING_ID, AS_OF, CUTOFF)
     assert len(history) == 1
     assert history[0].market_code == "xx"
+
+
+def _strip_todo_legal(obj: object) -> object:
+    if isinstance(obj, str):
+        return obj.replace("TODO-legal", "Approved legal text")
+    if isinstance(obj, dict):
+        return {k: _strip_todo_legal(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_strip_todo_legal(v) for v in obj]
+    return obj
+
+
+def test_synthetic_market_xx_prod_go_live_is_exposed(tmp_path: Path) -> None:
+    """AC-003: Approved go_live=true synthetic market xx is exposed by prod MarketGate."""
+    shutil.copyfile(REAL_SCHEMA_PATH, tmp_path / "market-profile.schema.json")
+    raw = yaml.safe_load((REAL_MARKETS_DIR / "us.yaml").read_text(encoding="utf-8"))
+    raw["market_code"] = "xx"
+    raw["name"] = "Synthetic Market XX"
+    raw["enabled"] = True
+    raw["go_live"] = True
+    raw["effective_date"] = AS_OF.isoformat()
+    raw["currency"] = "EUR"
+    raw["timezone"] = "UTC"
+    raw["trading_calendar"] = "XXXX"
+    cleaned_cp = _strip_todo_legal(raw["compliance_profile"])
+    assert isinstance(cleaned_cp, dict)
+    cleaned_cp["jurisdiction"] = "XX"
+    cleaned_cp["legal_review_status"] = "approved"
+    raw["compliance_profile"] = cleaned_cp
+    (tmp_path / "xx.yaml").write_text(yaml.safe_dump(raw, sort_keys=False), encoding="utf-8")
+
+    registry = MarketProfileLoader.load_all(tmp_path)
+    prod_gate = MarketGate(registry, app_env=AppEnv.PROD, clock=_FixedClock(AS_OF))
+    assert [p.market_code for p in prod_gate.list_visible()] == ["xx"]
+    assert prod_gate.require_visible("xx").market_code == "xx"
+
+
+async def test_synthetic_market_xx_stub_resolve_underlying_respects_cutoff() -> None:
+    adapter = _InMemoryXxAdapter()
+    before_known = datetime(2026, 6, 15, 20, 0, tzinfo=UTC)
+    with pytest.raises(UnderlyingNotFoundError):
+        await adapter.resolve_underlying("xx", "SYNTH", AS_OF, before_known)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
+from zoneinfo import ZoneInfo
 
 from options_copilot.core.config.market_profile import MarketProfile, MarketProfileRegistry
 from options_copilot.core.errors import ConfigurationError, MarketUnavailableError
@@ -52,7 +53,10 @@ class MarketGate:
         if not profile.enabled:
             return False
         if self._env is AppEnv.PROD:
-            return bool(profile.go_live) and self._clock.today_utc() >= profile.effective_date
+            if not profile.go_live:
+                return False
+            local_today = self._clock.now_utc().astimezone(ZoneInfo(profile.timezone)).date()
+            return local_today >= profile.effective_date
         return True
 
     def list_visible(self) -> tuple[MarketProfile, ...]:

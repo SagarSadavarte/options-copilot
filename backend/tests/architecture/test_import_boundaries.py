@@ -175,10 +175,10 @@ def test_india_adapter_package_avoids_python_keyword() -> None:
 
 
 def test_import_linter_contracts_pass() -> None:
-    """AC-001: All 9 import-linter boundary contracts (1-8 incl. 7b) pass with exit code 0."""
+    """AC-001: All 10 import-linter boundary contracts (1-8 incl. 1b, 7b) pass with exit code 0."""
     result = _run_lint_imports()
     assert result.returncode == 0, f"lint-imports failed:\n{result.stdout}\n{result.stderr}"
-    assert "9 kept, 0 broken" in result.stdout, f"Expected 9 kept contracts:\n{result.stdout}"
+    assert "10 kept, 0 broken" in result.stdout, f"Expected 10 kept contracts:\n{result.stdout}"
 
 
 @pytest.mark.parametrize(
@@ -188,6 +188,16 @@ def test_import_linter_contracts_pass() -> None:
             "core/_tmp_violation_c1.py",
             "import fastapi\n",
             "1. Core has no outward dependencies",
+        ),
+        (
+            "core/canonical/_tmp_violation_c1b_yaml.py",
+            "import yaml\n",
+            "1b. Only core.config imports yaml or jsonschema",
+        ),
+        (
+            "core/ports/_tmp_violation_c1b_js.py",
+            "import jsonschema\n",
+            "1b. Only core.config imports yaml or jsonschema",
         ),
         (
             "adapters/_tmp_violation_c7b.py",

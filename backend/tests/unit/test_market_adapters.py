@@ -23,6 +23,7 @@ from options_copilot.core.canonical.enums import (
     DividendStatus,
 )
 from options_copilot.core.canonical.models import ChainSnapshot
+from options_copilot.core.errors import UnderlyingNotFoundError
 from options_copilot.core.ports.market_data import MarketDataAdapter
 
 AS_OF = date(2025, 1, 15)
@@ -61,8 +62,11 @@ async def test_us_adapter_resolve_underlying_point_in_time() -> None:
     assert underlying.market_code == "us"
     assert underlying.known_at_ts_utc <= CUTOFF_AFTER_REV2
 
-    with pytest.raises(LookupError):
+    with pytest.raises(UnderlyingNotFoundError) as exc_info:
         await adapter.resolve_underlying("us", "AAPL", AS_OF, CUTOFF_BEFORE_REV1)
+    assert "AAPL" not in str(exc_info.value)
+    assert "aapl" not in str(exc_info.value).lower()
+    assert exc_info.value.code == "UNDERLYING_NOT_FOUND"
 
 
 async def test_us_adapter_filters_history_by_cutoff() -> None:
@@ -149,3 +153,35 @@ async def test_disabled_market_stubs_raise_not_implemented(
         await adapter.get_corporate_actions(uid, AS_OF, AS_OF, CUTOFF_AFTER_REV2)
     with pytest.raises(NotImplementedError):
         await adapter.get_dividends(uid, AS_OF, AS_OF, CUTOFF_AFTER_REV2)
+
+
+async def test_us_adapter_rejects_wrong_market_code_and_currency() -> None:
+    from dataclasses import replace
+
+    class _BadPrimary(FixtureUsPrimaryClient):
+        async def fetch_latest_chain(self, underlying_ticker: str) -> list[ChainSnapshot]:
+            snaps = await super().fetch_latest_chain(underlying_ticker)
+            return [replace(snaps[0], market_code="ca")]
+
+    class _BadEvents(FixtureUsCorporateEventsClient):
+        async def fetch_dividends(self, underlying_id, start_date, end_date, cutoff):  # type: ignore[no-untyped-def]
+            divs = await super().fetch_dividends(underlying_id, start_date, end_date, cutoff)
+            return [replace(divs[0], currency="CAD")]
+
+    bad_market_adapter = UsMarketDataAdapter(
+        primary_client=_BadPrimary(),
+        historical_client=FixtureUsHistoricalClient(),
+        corporate_events_client=FixtureUsCorporateEventsClient(),
+    )
+    with pytest.raises(ValueError, match="market_code"):
+        await bad_market_adapter.get_latest_chain("AAPL")
+
+    bad_currency_adapter = UsMarketDataAdapter(
+        primary_client=FixtureUsPrimaryClient(),
+        historical_client=FixtureUsHistoricalClient(),
+        corporate_events_client=_BadEvents(),
+    )
+    with pytest.raises(ValueError, match="currency"):
+        await bad_currency_adapter.get_dividends(
+            SAMPLE_AAPL_ID, date(2025, 1, 1), date(2025, 3, 31), CUTOFF_AFTER_REV2
+        )

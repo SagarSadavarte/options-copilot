@@ -29,3 +29,13 @@ class MarketUnavailableError(OptionsCopilotError):
 
     def __init__(self) -> None:
         super().__init__(self.message)
+
+
+class UnderlyingNotFoundError(OptionsCopilotError):
+    """Raised when an underlying cannot be resolved (generic message, no ticker echoed)."""
+
+    code: str = "UNDERLYING_NOT_FOUND"
+    message: str = "Underlying not found."
+
+    def __init__(self) -> None:
+        super().__init__(self.message)
