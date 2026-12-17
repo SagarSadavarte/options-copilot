@@ -23,7 +23,7 @@ approved_at: "2026-12-17"
 | ---------- | ------ | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ------ |
 | `T-001`  | [x]    | Backend `pyproject.toml`, skeleton, `import-linter` 1–8 & `backend-ci.yml`       | `REQ-001`, `REQ-002`, `REQ-020`, `AC-001`, `AC-016`                                       | —                                                                          | `[T-001]` |
 | `T-002`  | [x]    | Architecture boundary negative tests & AST contract #9                                  | `REQ-002`, `AC-002`                                                                             | `T-001`                                                                   | `[T-002]` |
-| `T-003`  | [ ]    | Core errors, canonical enums & immutable canonical models                               | `REQ-007`, `AC-007`                                                                             | `T-001`                                                                   |        |
+| `T-003`  | [x]    | Core errors, canonical enums & immutable canonical models                               | `REQ-007`, `AC-007`                                                                             | `T-001`                                                                   | `[T-003]` |
 | `T-004`  | [ ]    | Core async `Protocol` port interfaces                                                 | `REQ-008`, `AC-007`                                                                             | `T-003`                                                                   |        |
 | `T-005`  | [ ]    | `MarketProfile` model & startup loader (valid + invalid)                              | `REQ-004`, `REQ-005`, `AC-004`, `AC-005`                                                    | `T-003`                                                                   |        |
 | `T-006`  | [ ]    | Market visibility gate (`enabled`/`go_live`/`APP_ENV`) & `SystemClock`          | `REQ-006`, `REQ-008`, `AC-006`                                                                | `T-004`, `T-005`                                                        |        |
@@ -104,7 +104,7 @@ approved_at: "2026-12-17"
 
 ### `T-003`: Core errors, canonical enums & immutable canonical models
 
-- **Status:** `[ ]`
+- **Status:** `[x]`
 - **Links:** `REQ-007`, `AC-007` (canonical models)
 - **Depends On:** `T-001`
 - **Scope (Files / Components):**
@@ -124,10 +124,10 @@ approved_at: "2026-12-17"
   - Use stdlib `dataclasses` (`frozen=True, slots=True`), `enum.StrEnum`, `decimal.Decimal` for prices/strikes/rates/amounts/Greeks, `datetime`/`date`, and `uuid.UUID`.
   - Keep `core/` 100% free of third-party frameworks (no `pydantic`, `fastapi`, `sqlalchemy`).
 - **Definition of Done:**
-  - [ ] Failing tests written first and verified red.
-  - [ ] All unit tests pass; `mypy --strict src/options_copilot/core`, `ruff`, and `lint-imports` pass.
-  - [ ] `core/` line coverage `>= 90%`.
-  - [ ] Committed as `feat(core): add canonical enums, models, and domain errors [T-003]`.
+  - [x] Failing tests written first and verified red.
+  - [x] All unit tests pass; `mypy --strict src/options_copilot/core`, `ruff`, and `lint-imports` pass.
+  - [x] `core/` line coverage `>= 90%`.
+  - [x] Committed as `feat(core): add canonical enums, models, and domain errors [T-003]`.
 
 ### `T-004`: Core async `Protocol` port interfaces
 

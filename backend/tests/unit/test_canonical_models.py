@@ -1,0 +1,388 @@
+"""Unit tests for canonical enums, immutable models, and domain errors (REQ-007, AC-007)."""
+
+from __future__ import annotations
+
+import dataclasses
+import importlib
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from uuid import uuid4
+
+import pytest
+
+from options_copilot.core.canonical import enums, models
+from options_copilot.core.errors import (
+    ConfigurationError,
+    MarketProfileValidationError,
+    MarketUnavailableError,
+    OptionsCopilotError,
+)
+
+UTC_TS = datetime(2026, 1, 15, 21, 0, tzinfo=UTC)
+NAIVE_TS = datetime(2026, 1, 15, 21, 0)
+SAMPLE_DATE = date(2026, 1, 15)
+
+
+def test_domain_errors_hierarchy_and_fields() -> None:
+    assert issubclass(MarketProfileValidationError, OptionsCopilotError)
+    assert issubclass(MarketUnavailableError, OptionsCopilotError)
+    assert issubclass(ConfigurationError, OptionsCopilotError)
+
+    err = MarketProfileValidationError(
+        file_name="bad.yaml",
+        field="market_code",
+        reason="must match filename stem",
+    )
+    assert err.file_name == "bad.yaml"
+    assert err.field == "market_code"
+    assert "bad.yaml" in str(err)
+    assert "market_code" in str(err)
+
+    unavail_a = MarketUnavailableError()
+    unavail_b = MarketUnavailableError()
+    assert unavail_a.code == "MARKET_NOT_FOUND"
+    assert unavail_a.message == "Market not found."
+    assert str(unavail_a) == str(unavail_b)
+
+
+def test_enum_values_match_design_ddl_check_constraints() -> None:
+    assert {e.value for e in enums.OptionType} == {"call", "put"}
+    assert {e.value for e in enums.ExerciseStyle} == {"american", "european"}
+    assert {e.value for e in enums.SettlementType} == {"cash", "physical"}
+    assert {e.value for e in enums.SettlementTiming} == {"AM", "PM"}
+    assert {e.value for e in enums.IvStatus} == {
+        "PENDING",
+        "VALID",
+        "INVALID",
+        "BELOW_INTRINSIC",
+        "NO_CONVERGENCE",
+    }
+    assert {e.value for e in enums.UnderlyingStatus} == {"active", "delisted", "merged", "renamed"}
+    assert {e.value for e in enums.ContractStatus} == {"active", "expired", "adjusted", "delisted"}
+    assert {e.value for e in enums.InstrumentClass} == {"equity", "etf", "index"}
+    assert {e.value for e in enums.CorporateEventType} == {"earnings", "ex_dividend"}
+    assert {e.value for e in enums.EventStatus} == {"scheduled", "confirmed", "cancelled"}
+    assert {e.value for e in enums.EventTiming} == {"BMO", "AMC", "INTRADAY", "UNKNOWN"}
+    assert {e.value for e in enums.DividendType} == {"regular", "special"}
+    assert {e.value for e in enums.DividendStatus} == {"declared", "cancelled"}
+    assert {e.value for e in enums.DayCountConvention} == {
+        "ACT/365F",
+        "ACT/360",
+        "ACT/ACT",
+        "ACT/252",
+    }
+    assert {e.value for e in enums.OutboxStatus} == {"PENDING", "PUBLISHED", "DEAD_LETTER"}
+    assert {e.value for e in enums.RegulatoryMode} == {"education_only", "licensed_ra_ia"}
+    assert {e.value for e in enums.DataDelayMode} == {
+        "realtime",
+        "delayed",
+        "eod",
+        "lagged_education",
+    }
+
+
+def _sample_underlying(known_at: datetime = UTC_TS) -> models.Underlying:
+    return models.Underlying(
+        underlying_id=uuid4(),
+        market_code="xx",
+        ticker="ACME",
+        instrument_class=enums.InstrumentClass.EQUITY,
+        currency="USD",
+        status=enums.UnderlyingStatus.ACTIVE,
+        effective_start_date=SAMPLE_DATE,
+        effective_end_date=None,
+        predecessor_id=None,
+        known_at_ts_utc=known_at,
+    )
+
+
+def _sample_bar(known_at: datetime = UTC_TS) -> models.UnderlyingBar:
+    return models.UnderlyingBar(
+        underlying_id=uuid4(),
+        market_code="xx",
+        as_of_date=SAMPLE_DATE,
+        open=Decimal("100.00"),
+        high=Decimal("105.00"),
+        low=Decimal("99.50"),
+        close=Decimal("104.25"),
+        volume=1_000_000,
+        known_at_ts_utc=known_at,
+        data_source="fixture",
+    )
+
+
+def _sample_contract(known_at: datetime = UTC_TS) -> models.OptionContract:
+    return models.OptionContract(
+        contract_id="ACME  260220C00105000",
+        underlying_id=uuid4(),
+        market_code="xx",
+        option_type=enums.OptionType.CALL,
+        strike=Decimal("105.0000"),
+        expiry_date=date(2026, 2, 20),
+        exercise_style=enums.ExerciseStyle.AMERICAN,
+        settlement_type=enums.SettlementType.PHYSICAL,
+        settlement_timing=enums.SettlementTiming.PM,
+        multiplier=Decimal("100.0000"),
+        status=enums.ContractStatus.ACTIVE,
+        is_standard=True,
+        known_at_ts_utc=known_at,
+    )
+
+
+def _sample_snapshot(
+    as_of_ts: datetime = UTC_TS,
+    known_at: datetime = UTC_TS,
+) -> models.ChainSnapshot:
+    return models.ChainSnapshot(
+        snapshot_id=uuid4(),
+        contract_id="ACME  260220C00105000",
+        underlying_id=uuid4(),
+        market_code="xx",
+        as_of_date=SAMPLE_DATE,
+        as_of_ts_utc=as_of_ts,
+        known_at_ts_utc=known_at,
+        bid=Decimal("4.90"),
+        ask=Decimal("5.10"),
+        last=Decimal("5.00"),
+        close=Decimal("5.00"),
+        mark=Decimal("5.00"),
+        volume=250,
+        open_interest=1200,
+        underlying_price=Decimal("104.25"),
+        iv=Decimal("0.320000"),
+        iv_status=enums.IvStatus.VALID,
+        delta=Decimal("0.480000"),
+        gamma=Decimal("0.04200000"),
+        theta=Decimal("-0.080000"),
+        vega=Decimal("0.120000"),
+        rho=Decimal("0.030000"),
+        pricing_model_version="m00c-v1",
+        data_source="fixture",
+        delay_minutes=15,
+        market_data_hash="sha256:abc",
+    )
+
+
+def test_all_models_are_frozen_dataclasses() -> None:
+    instances = [
+        _sample_underlying(),
+        _sample_bar(),
+        _sample_contract(),
+        _sample_snapshot(),
+        models.CorporateAction(
+            action_id=uuid4(),
+            underlying_id=uuid4(),
+            market_code="xx",
+            action_type="split",
+            effective_date=SAMPLE_DATE,
+            ratio_numerator=Decimal("2"),
+            ratio_denominator=Decimal("1"),
+            details={},
+            known_at_ts_utc=UTC_TS,
+        ),
+        models.CorporateEvent(
+            event_id=uuid4(),
+            underlying_id=uuid4(),
+            market_code="xx",
+            event_type=enums.CorporateEventType.EARNINGS,
+            fiscal_period="2026Q1",
+            event_date=SAMPLE_DATE,
+            status=enums.EventStatus.SCHEDULED,
+            timing=enums.EventTiming.AMC,
+            details={},
+            known_at_ts_utc=UTC_TS,
+        ),
+        models.Dividend(
+            dividend_id=uuid4(),
+            underlying_id=uuid4(),
+            market_code="xx",
+            declaration_id="regular:2026Q1",
+            ex_date=SAMPLE_DATE,
+            dividend_type=enums.DividendType.REGULAR,
+            status=enums.DividendStatus.DECLARED,
+            pay_date=date(2026, 2, 1),
+            amount=Decimal("0.25"),
+            currency="USD",
+            known_at_ts_utc=UTC_TS,
+        ),
+        models.RiskFreeRatePoint(
+            curve_point_id=uuid4(),
+            market_code="xx",
+            as_of_date=SAMPLE_DATE,
+            tenor="3M",
+            rate=Decimal("0.045000"),
+            source="treasury",
+            day_count_convention=enums.DayCountConvention.ACT_365F,
+            known_at_ts_utc=UTC_TS,
+        ),
+        models.OutboxEvent(
+            event_id=uuid4(),
+            tenant_id=None,
+            aggregate_type="Underlying",
+            aggregate_id="1",
+            event_type="UnderlyingCreated",
+            event_version=1,
+            payload={"ticker": "ACME"},
+            headers={"correlation_id": "c-1"},
+            occurred_at_utc=UTC_TS,
+            status=enums.OutboxStatus.PENDING,
+            attempts=0,
+            next_attempt_at_utc=UTC_TS,
+            published_at_utc=None,
+            last_error=None,
+        ),
+        models.AuditEntry(
+            audit_id=uuid4(),
+            timestamp_utc=UTC_TS,
+            category="SYSTEM",
+            details={"ok": True},
+        ),
+    ]
+    assert len(instances) == 10
+    for inst in instances:
+        assert dataclasses.is_dataclass(inst)
+        first_field = dataclasses.fields(inst)[0].name
+        with pytest.raises(dataclasses.FrozenInstanceError):
+            setattr(inst, first_field, "mutated")
+
+
+def test_underlying_exposes_survivorship_fields() -> None:
+    pred = uuid4()
+    u = dataclasses.replace(
+        _sample_underlying(),
+        status=enums.UnderlyingStatus.DELISTED,
+        effective_end_date=date(2026, 6, 1),
+        predecessor_id=pred,
+    )
+    assert u.status is enums.UnderlyingStatus.DELISTED
+    assert u.effective_start_date == SAMPLE_DATE
+    assert u.effective_end_date == date(2026, 6, 1)
+    assert u.predecessor_id == pred
+    assert u.known_at_ts_utc == UTC_TS
+
+
+@pytest.mark.parametrize(
+    "factory",
+    [
+        lambda: _sample_underlying(known_at=NAIVE_TS),
+        lambda: _sample_bar(known_at=NAIVE_TS),
+        lambda: _sample_contract(known_at=NAIVE_TS),
+        lambda: _sample_snapshot(as_of_ts=NAIVE_TS),
+        lambda: _sample_snapshot(known_at=NAIVE_TS),
+        lambda: models.CorporateAction(
+            action_id=uuid4(),
+            underlying_id=uuid4(),
+            market_code="xx",
+            action_type="split",
+            effective_date=SAMPLE_DATE,
+            ratio_numerator=None,
+            ratio_denominator=None,
+            details={},
+            known_at_ts_utc=NAIVE_TS,
+        ),
+        lambda: models.CorporateEvent(
+            event_id=uuid4(),
+            underlying_id=uuid4(),
+            market_code="xx",
+            event_type=enums.CorporateEventType.EARNINGS,
+            fiscal_period="2026Q1",
+            event_date=SAMPLE_DATE,
+            status=enums.EventStatus.CONFIRMED,
+            timing=None,
+            details={},
+            known_at_ts_utc=NAIVE_TS,
+        ),
+        lambda: models.Dividend(
+            dividend_id=uuid4(),
+            underlying_id=uuid4(),
+            market_code="xx",
+            declaration_id="regular:2026Q1",
+            ex_date=SAMPLE_DATE,
+            dividend_type=enums.DividendType.REGULAR,
+            status=enums.DividendStatus.DECLARED,
+            pay_date=None,
+            amount=Decimal("0.10"),
+            currency="USD",
+            known_at_ts_utc=NAIVE_TS,
+        ),
+        lambda: models.RiskFreeRatePoint(
+            curve_point_id=uuid4(),
+            market_code="xx",
+            as_of_date=SAMPLE_DATE,
+            tenor="1M",
+            rate=Decimal("0.04"),
+            source="treasury",
+            day_count_convention=enums.DayCountConvention.ACT_360,
+            known_at_ts_utc=NAIVE_TS,
+        ),
+        lambda: models.OutboxEvent(
+            event_id=uuid4(),
+            tenant_id=None,
+            aggregate_type="Underlying",
+            aggregate_id="1",
+            event_type="Evt",
+            event_version=1,
+            payload={},
+            headers={},
+            occurred_at_utc=NAIVE_TS,
+            status=enums.OutboxStatus.PENDING,
+            attempts=0,
+            next_attempt_at_utc=UTC_TS,
+            published_at_utc=None,
+            last_error=None,
+        ),
+        lambda: models.OutboxEvent(
+            event_id=uuid4(),
+            tenant_id=None,
+            aggregate_type="Underlying",
+            aggregate_id="1",
+            event_type="Evt",
+            event_version=1,
+            payload={},
+            headers={},
+            occurred_at_utc=UTC_TS,
+            status=enums.OutboxStatus.PENDING,
+            attempts=0,
+            next_attempt_at_utc=NAIVE_TS,
+            published_at_utc=None,
+            last_error=None,
+        ),
+        lambda: models.OutboxEvent(
+            event_id=uuid4(),
+            tenant_id=None,
+            aggregate_type="Underlying",
+            aggregate_id="1",
+            event_type="Evt",
+            event_version=1,
+            payload={},
+            headers={},
+            occurred_at_utc=UTC_TS,
+            status=enums.OutboxStatus.PUBLISHED,
+            attempts=1,
+            next_attempt_at_utc=UTC_TS,
+            published_at_utc=NAIVE_TS,
+            last_error=None,
+        ),
+        lambda: models.AuditEntry(
+            audit_id=uuid4(),
+            timestamp_utc=NAIVE_TS,
+            category="SYSTEM",
+        ),
+    ],
+)
+def test_naive_datetimes_are_rejected(factory: object) -> None:
+    assert callable(factory)
+    with pytest.raises(ValueError, match="timezone-aware"):
+        factory()
+
+
+def test_core_canonical_has_no_framework_or_vendor_fields() -> None:
+    mod = importlib.import_module("options_copilot.core.canonical.models")
+    forbidden_field_names = {"occ_symbol", "opra_code", "polygon_ticker", "ce_pe", "nse_token"}
+    for name in dir(mod):
+        obj = getattr(mod, name)
+        if isinstance(obj, type) and dataclasses.is_dataclass(obj):
+            field_names = {f.name for f in dataclasses.fields(obj)}
+            assert field_names.isdisjoint(forbidden_field_names), (
+                f"{name} contains forbidden vendor field(s): {field_names & forbidden_field_names}"
+            )
