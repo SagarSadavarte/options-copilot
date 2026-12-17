@@ -1,11 +1,11 @@
 ---
-status: Approved # Draft | In Review | Approved (Human only)
+status: In Review # Draft | In Review | Approved (Human only)
 module: M00a-platform-core
 owner: Sagar Sadavarte
-version: 0.3.1
+version: 0.3.2
 requirements_version: 0.2.1
-approved_by: "Sagar Sadavarte"
-approved_at: "2026-12-17"
+approved_by: ""
+approved_at: ""
 ---
 # Design: `M00a-platform-core`
 
@@ -32,7 +32,7 @@ approved_at: "2026-12-17"
     └── backend-ci.yml                   # Minimal CI: lint-imports, ruff, mypy, pytest (testcontainers); full CI in M00e
 
 backend/
-├── pyproject.toml                       # uv deps, ruff, mypy, pytest, [tool.importlinter] contracts 1–8
+├── pyproject.toml                       # uv deps, ruff, mypy, pytest, [tool.importlinter] contracts 1–8 (incl. 7b)
 ├── alembic.ini
 ├── migrations/
 │   ├── env.py
@@ -992,7 +992,8 @@ ALTER DEFAULT PRIVILEGES FOR ROLE app_schema_owner IN SCHEMA system
 | `redis`                                                                                                                                                                                                | `>=5.2,<6.0`          | Redis cache & rate limiter                           | MIT                    | Core stack (`ADR-002`)                                                  |
 | `pyyaml`                                                                                                                                                                                               | `>=6.0,<7.0`          | Market profile YAML parsing                          | MIT                    | Config loader                                                             |
 | `jsonschema`                                                                                                                                                                                           | `>=4.23,<5.0`         | Draft 2020-12 schema validation                      | MIT                    | Config loader                                                             |
-| `opentelemetry-api` / `sdk` / `exporter-otlp` / `instrumentation-fastapi` / `instrumentation-sqlalchemy` / `instrumentation-redis`                                                           | `>=1.28,<2.0`         | Traces, metrics, OTLP export                         | Apache-2.0             | `ADR-002` / `standard-observability.md`                               |
+| `opentelemetry-api` / `sdk` / `exporter-otlp`                                                                                                                                                             | `>=1.28,<2.0`           | Traces, metrics, OTLP export                         | Apache-2.0             | `ADR-002` / `standard-observability.md`                                   |
+| `opentelemetry-instrumentation-fastapi` / `sqlalchemy` / `redis`                                                                                                                                          | `>=0.49b0,<1.0`         | Auto-instrumentation (matches OTel API 1.28+ line)   | Apache-2.0             | `ADR-002` / `standard-observability.md`                                   |
 | `structlog`                                                                                                                                                                                            | `>=24.4,<26.0`        | Structured JSON logging + redaction                  | MIT / Apache-2.0       | `standard-observability.md`                                             |
 | *(dev)* `pytest`, `pytest-asyncio`, `pytest-cov`, `httpx`, `testcontainers[postgres,redis]`, `schemathesis`, `ruff`, `mypy`, `import-linter`, `types-PyYAML`, `types-jsonschema` | latest compatible minor | Async testing, linting, typing, boundary enforcement | MIT / Apache-2.0 / BSD | `ADR-002` overrides                                                     |
 
@@ -1026,3 +1027,4 @@ ALTER DEFAULT PRIVILEGES FOR ROLE app_schema_owner IN SCHEMA system
 | 0.2.0   | 2026-12-17 | Antigravity (draft for Sagar Sadavarte)     | `NOLOGIN INHERIT NOBYPASSRLS` roles + `M00e` login membership + member-login test; async SQLAlchemy + `asyncpg` end-to-end; all historical ports take `cutoff` & return canonical types (`UnderlyingBar`) + explicit `get_latest_chain()`; drift-free keys & statuses on `corporate_events`/`dividends` + earnings-date moved PIT tests; drop `pgcrypto`, `pg_catalog` first in `SECURITY DEFINER` `search_path`, `NOLOGIN` `app_schema_owner`, direct history `INSERT`-denied test; `ALTER DEFAULT PRIVILEGES`; relay `publish_timeout < lock_timeout` + `idle_in_transaction_session_timeout` |
 | 0.3.0   | 2026-12-17 | Antigravity (draft for Sagar Sadavarte)     | Relay sets `SET LOCAL` timeouts in every claim tx (noting `ALTER ROLE` on `NOLOGIN` group role is docs-only; `M00e` sets on `svc_relay_login`) + `SHOW lock_timeout = 10s` member-login test; Alembic `env.py` runs `SET ROLE app_schema_owner` + ownership & default-privileges tests                                                                                                                                                                                                                                                                                                                              |
 | 0.3.1   | 2026-12-17 | Antigravity (amendment for Sagar Sadavarte) | Set `requirements_version: 0.2.1`, added `.github/workflows/backend-ci.yml` to §3 and `AC-016` to §13; set `status: In Review`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| 0.3.2   | 2026-12-17 | Antigravity (amendment for Sagar Sadavarte) | Fixed §14 OTel instrumentation version range to `>=0.49b0,<1.0` (matching OTel API `1.28+` line); added `import-linter` contract `7b` (`adapters` depends only on `core`) to §3 and `layers-and-dependency-rules.md`; set `status: In Review`                                                                                                                                                                                                                                                                                                                                                                             |

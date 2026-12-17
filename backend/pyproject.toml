@@ -69,7 +69,7 @@ warn_unused_configs = true
 module = ["options_copilot.core", "options_copilot.core.*"]
 strict = true
 
-# Architecture boundary contracts 1-8 (layers-and-dependency-rules.md)
+# Architecture boundary contracts 1-8 including 7b (layers-and-dependency-rules.md)
 # Contracts 9 (AST market-code literal check) and 10 (synthetic market xx) run via pytest.
 [tool.importlinter]
 root_package = "options_copilot"
@@ -175,6 +175,20 @@ layers = [
     "application",
     "ai | compliance | engines",
     "core",
+]
+
+[[tool.importlinter.contracts]]
+id = "contract-7b-adapters-only-depend-on-core"
+name = "7b. Adapters depend only on core"
+type = "forbidden"
+source_modules = ["options_copilot.adapters"]
+forbidden_modules = [
+    "options_copilot.bootstrap",
+    "options_copilot.api",
+    "options_copilot.application",
+    "options_copilot.ai",
+    "options_copilot.compliance",
+    "options_copilot.engines",
 ]
 
 [[tool.importlinter.contracts]]

@@ -55,7 +55,7 @@ def test_india_adapter_package_avoids_python_keyword() -> None:
 
 
 def test_import_linter_contracts_pass() -> None:
-    """AC-001: All 8 import-linter boundary contracts pass with exit code 0."""
+    """AC-001: All 9 import-linter boundary contracts (1-8 incl. 7b) pass with exit code 0."""
     lint_imports_bin = Path(sys.executable).with_name("lint-imports")
     if not lint_imports_bin.exists():
         lint_imports_bin = Path(sys.executable).with_name("lint-imports.exe")
@@ -68,7 +68,7 @@ def test_import_linter_contracts_pass() -> None:
         check=False,
     )
     assert result.returncode == 0, f"lint-imports failed:\n{result.stdout}\n{result.stderr}"
-    assert "8 kept, 0 broken" in result.stdout, f"Expected 8 kept contracts:\n{result.stdout}"
+    assert "9 kept, 0 broken" in result.stdout, f"Expected 9 kept contracts:\n{result.stdout}"
 
 
 def test_backend_ci_workflow_is_valid() -> None:
@@ -77,6 +77,12 @@ def test_backend_ci_workflow_is_valid() -> None:
     raw = BACKEND_CI_PATH.read_text(encoding="utf-8")
     data = yaml.safe_load(raw)
     assert isinstance(data, dict)
+    assert data.get("permissions") == {"contents": "read"}
+    concurrency = data.get("concurrency")
+    assert isinstance(concurrency, dict)
+    assert concurrency.get("group") == "backend-ci-${{ github.ref }}"
+    assert concurrency.get("cancel-in-progress") is True
     assert "jobs" in data
+    assert data["jobs"]["backend-checks"].get("timeout-minutes") == 20
     for tool in ("lint-imports", "ruff", "mypy", "pytest"):
         assert tool in raw, f"Expected '{tool}' in {BACKEND_CI_PATH}"
