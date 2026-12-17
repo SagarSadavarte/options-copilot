@@ -22,7 +22,7 @@ approved_at: "2026-12-17"
 | ID         | Status | Title                                                                                   | Links (`REQ` / `AC`)                                                                            | Depends On                                                                  | Commit |
 | ---------- | ------ | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ------ |
 | `T-001`  | [x]    | Backend `pyproject.toml`, skeleton, `import-linter` 1–8 & `backend-ci.yml`       | `REQ-001`, `REQ-002`, `REQ-020`, `AC-001`, `AC-016`                                       | —                                                                          | `[T-001]` |
-| `T-002`  | [ ]    | Architecture boundary negative tests & AST contract #9                                  | `REQ-002`, `AC-002`                                                                             | `T-001`                                                                   |        |
+| `T-002`  | [x]    | Architecture boundary negative tests & AST contract #9                                  | `REQ-002`, `AC-002`                                                                             | `T-001`                                                                   | `[T-002]` |
 | `T-003`  | [ ]    | Core errors, canonical enums & immutable canonical models                               | `REQ-007`, `AC-007`                                                                             | `T-001`                                                                   |        |
 | `T-004`  | [ ]    | Core async `Protocol` port interfaces                                                 | `REQ-008`, `AC-007`                                                                             | `T-003`                                                                   |        |
 | `T-005`  | [ ]    | `MarketProfile` model & startup loader (valid + invalid)                              | `REQ-004`, `REQ-005`, `AC-004`, `AC-005`                                                    | `T-003`                                                                   |        |
@@ -81,7 +81,7 @@ approved_at: "2026-12-17"
 
 ### `T-002`: Architecture boundary negative tests & AST contract #9
 
-- **Status:** `[ ]`
+- **Status:** `[x]`
 - **Links:** `REQ-002`, `AC-002`
 - **Depends On:** `T-001`
 - **Scope (Files / Components):**
@@ -97,10 +97,10 @@ approved_at: "2026-12-17"
   - Use `try/finally` (or pytest fixture teardown) so temporary violating files inside `backend/src/options_copilot/` are **always** removed even on failure, leaving `git status` clean.
   - Parse Python files with `ast.parse` checking `ast.Compare` / `ast.Constant` for market-code literals `"us"`, `"ca"`, `"in"` against `market_code` comparisons in `core/`, `engines/`, `compliance/`, and `ai/`.
 - **Definition of Done:**
-  - [ ] Negative tests written first and verified red.
-  - [ ] All contract #1, #8, #9 negative checks and positive pass run green; zero leftover temp files.
-  - [ ] `ruff` clean.
-  - [ ] Committed as `test(architecture): add boundary violation and AST contract 9 tests [T-002]`.
+  - [x] Negative tests written first and verified red.
+  - [x] All contract #1, #8, #9 negative checks and positive pass run green; zero leftover temp files *(plus contract #7b adapter → application negative check)*.
+  - [x] `ruff` clean.
+  - [x] Committed as `test(architecture): add boundary violation and AST contract 9 tests [T-002]`.
 
 ### `T-003`: Core errors, canonical enums & immutable canonical models
 
