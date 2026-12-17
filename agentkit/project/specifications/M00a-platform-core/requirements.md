@@ -1,10 +1,10 @@
 ---
-status: Approved # Draft | In Review | Approved (Human only)
+status: In Review # Draft | In Review | Approved (Human only)
 module: M00a-platform-core
 owner: Sagar Sadavarte
-version: 0.2.0
-approved_by: "Sagar Sadavarte"
-approved_at: "2026-12-17"
+version: 0.2.1
+approved_by: ""
+approved_at: ""
 ---
 # Requirements: `M00a-platform-core`
 
@@ -27,7 +27,7 @@ Before any product capability (`M01–M05`) or downstream platform unit (`M00b�
 - **NG-01 — Authentication, identity, tenancy & RBAC (`M00b-identity-tenancy`):** No Microsoft Entra External ID JWT verification, `X-Tenant-Id` middleware, `tenant.*` schema/tables, RLS policies, pre-tenant `user_sub` policy, or entitlements. *(Note: `M00a` creates only the base `NOBYPASSRLS` DB roles needed to enforce `shared.*`/`system.*` grant tests; `M00b` attaches `tenant.*` grants and RLS.)*
 - **NG-02 — Pricing, Greeks & IV engine (`M00c-pricing`):** No `PricingEngine` implementation, `py_vollib`, `QuantLib`, dividend pricing math, IV solver, or `/api/v1/markets/{code}/chains` endpoint.
 - **NG-03 — AI gateway & Compliance guardrail (`M00d-ai-compliance`):** No `LLMProvider` adapter, Azure OpenAI client, `{slot}` template filler, regex/LLM-judge Compliance agent, or agent orchestration logic.
-- **NG-04 — Infrastructure IaC, CI workflows & Angular shell (`M00e-infra-ci-shell`):** No Terraform modules, SonarQube pipeline wiring, or Angular Dashboard Shell UI scaffolding.
+- **NG-04 — Infrastructure IaC, full CI & Angular shell (`M00e-infra-ci-shell`):** No Terraform modules, SonarQube/full CI pipeline wiring, or Angular Dashboard Shell UI scaffolding. *(Note: `M00a` includes a **minimal** GitHub Actions workflow `.github/workflows/backend-ci.yml` running `lint-imports`, `ruff`, `mypy`, and `pytest` with `testcontainers`; full CI, SonarQube, and security/deployment pipelines stay in `M00e`.)*
 - **NG-05 — Production US vendor data ingestion:** No live/production calls to Massive, ORATS, Databento, or Cboe DataShop until [ADR-008](../../adr/ADR-008-us-vendor-contract.md) is `Accepted`. `UsMarketDataAdapter` runs against recorded fixture / in-memory sub-clients in `M00a`.
 - **NG-06 — Product modules (`M01–M05`):** No similarity search, `pgvector` feature store, contract liquidity scoring, strategy comparison, portfolio upload, or chat.
 
@@ -55,7 +55,7 @@ Before any product capability (`M01–M05`) or downstream platform unit (`M00b�
 | `REQ-005` | Unwanted | **IF** any market YAML fails schema validation, has `market_code != filename`, sets `go_live: true` while `enabled: false`, OR sets `go_live: true` while any `TODO-legal` marker remains in `compliance_profile` or `legal_review_status != "approved"`, **THEN THE** market profile loader **SHALL** fail startup immediately with a clear, non-secret diagnostic error. | Must | [ADR-005](../../adr/ADR-005-production-grade-from-day-one.md) |
 | `REQ-006` | Unwanted | **IF** a caller requests an unknown market, a market with `enabled: false` (in any environment), OR a market with `go_live: false` **WHILE** running in `APP_ENV=prod`, **THEN THE** API (`GET /api/v1/markets/{code}`) **SHALL** return an **identical `404 Not Found`** response (preventing enumeration of disabled/non-live markets) and omit that market from `GET /api/v1/markets`. | Must | [BASELINE.md](../../BASELINE.md), [deployment.md](../../architecture/deployment.md) |
 | `REQ-007` | Ubiquitous | **THE** `core/canonical/` package **SHALL** define framework-agnostic, immutable canonical data models for `Underlying` (with survivorship fields `status`, `effective_start_date`, `effective_end_date`, `predecessor_id`), `OptionContract` (`option_type` `call`/`put`, `exercise_style`, `settlement_type`, `settlement_timing`, `multiplier`), `ChainSnapshot` (`iv_status` enum, `known_at_ts_utc`, `as_of_date`, `as_of_ts_utc`), `CorporateAction`, `CorporateEvent`, `Dividend`, and `RiskFreeRatePoint`/`RiskFreeCurve`, with zero vendor- or exchange-specific field names. | Must | [ADR-001](../../adr/ADR-001-market-agnostic-core.md), [data-architecture.md](../../architecture/data-architecture.md) |
-| `REQ-008` | Ubiquitous | **THE** `core/ports/` package **SHALL** define typed `Protocol` interfaces for `MarketDataAdapter` (`get_chain`, `get_history`, `get_underlying_history`, `get_calendar`, `get_risk_free_curve`, `get_corporate_events`, `get_corporate_actions`), `Clock`, `CachePort`, `RateLimiterPort`, `MarketDataRepository`, `OutboxRepository`, and `AuditLogRepository`. | Must | [ADR-001](../../adr/ADR-001-market-agnostic-core.md) |
+| `REQ-008` | Ubiquitous | **THE** `core/ports/` package **SHALL** define typed `Protocol` interfaces for `MarketDataAdapter` (explicit `get_latest_chain()` plus historical methods `get_history`, `get_underlying_history`, `get_calendar`, `get_risk_free_curve`, `get_corporate_events`, `get_corporate_actions`, and `get_dividends`, **all** of which take `cutoff: datetime`), `Clock`, `CachePort`, `RateLimiterPort`, `MarketDataRepository`, `OutboxRepository`, and `AuditLogRepository`. | Must | [ADR-001](../../adr/ADR-001-market-agnostic-core.md) |
 | `REQ-009` | Ubiquitous | **THE** `adapters/markets/` package **SHALL** provide `UsMarketDataAdapter` (split-vendor facade delegating to injected sub-clients, with recorded-fixture/in-memory stubs until `ADR-008` is `Accepted`) and disabled stubs `CaMarketDataAdapter` (`ca/`) and `IndiaMarketDataAdapter` (`india/`, `market_code="in"`) that raise `NotImplementedError` on data calls. | Must | [ADR-001](../../adr/ADR-001-market-agnostic-core.md), [ADR-003](../../adr/ADR-003-us-market-data-vendor.md) |
 | `REQ-010` | Ubiquitous | **THE** database migrations (Alembic) **SHALL** create the `shared` schema tables (`shared.underlyings`, `shared.option_contracts`, `shared.chain_snapshots`, `shared.corporate_actions`, `shared.corporate_events`, `shared.dividends`, `shared.risk_free_curves`), with a non-null timezone-aware `known_at_ts_utc` (`TIMESTAMPTZ`) column on **every** point-in-time table (`chain_snapshots`, `corporate_actions`, `corporate_events`, `dividends`, `risk_free_curves`). | Must | [data-architecture.md](../../architecture/data-architecture.md) |
 | `REQ-011` | Event-driven | **WHEN** reading point-in-time snapshots from `shared.chain_snapshots` for a given `(market_code, as_of_date, cutoff)`, **THE** repository **SHALL** return **only** the latest revision per `(contract_id, as_of_date)` with `known_at_ts_utc <= cutoff` (using `DISTINCT ON (contract_id, as_of_date) ... ORDER BY contract_id, as_of_date, known_at_ts_utc DESC`), excluding any revision with `known_at_ts_utc > cutoff`. | Must | [ADR-001](../../adr/ADR-001-market-agnostic-core.md), [data-architecture.md](../../architecture/data-architecture.md) |
@@ -64,9 +64,10 @@ Before any product capability (`M01–M05`) or downstream platform unit (`M00b�
 | `REQ-014` | Event-driven | **WHEN** the outbox relay (`app_relay`) polls `system.outbox_events`, **THE** relay **SHALL** provide **at-least-once** delivery using `event_id` as the idempotency key: claim `PENDING` rows whose `next_attempt_at_utc <= now` via `SELECT ... FOR UPDATE SKIP LOCKED` so concurrent relay instances never double-claim the same row, mark succeeded rows `PUBLISHED` with `published_at_utc`, retry failed rows with exponential backoff and incremented `attempts`, and transition rows exceeding `max_attempts` to `DEAD_LETTER` with `last_error` plus an audit record in `system.audit_log`. | Must | `CR-OUTBOX-001`, [deployment.md](../../architecture/deployment.md) |
 | `REQ-015` | Ubiquitous | **THE** `system.audit_log` table **SHALL** live in the `system` schema (no tenant RLS), be `PARTITION BY RANGE (timestamp_utc)` (monthly) with nullable `tenant_id` and `profile_version` / `feature_version` columns; all inserts **SHALL** use **client-generated UUIDs** (`audit_id`) and **never use SQL `RETURNING`**; PostgreSQL grants **SHALL** restrict `app_api`, `app_worker`, and `app_relay` to **`INSERT` only** (denying `SELECT`, `UPDATE`, and `DELETE`). | Must | [ADR-005](../../adr/ADR-005-production-grade-from-day-one.md), [data-architecture.md](../../architecture/data-architecture.md) |
 | `REQ-016` | Ubiquitous | **THE** `adapters/cache/` package **SHALL** provide Redis implementations of `CachePort` (TTL-bound, never a system of record) and `RateLimiterPort` (atomic fixed/sliding window), with optional key-prefix/tenant scoping and an injected `Clock` port for deterministic TTL/window evaluation. | Must | [ADR-002](../../adr/ADR-002-stack-pricing-and-standard-overrides.md), [data-architecture.md](../../architecture/data-architecture.md) |
-| `REQ-017` | Ubiquitous | **THE** FastAPI service **SHALL** emit OpenTelemetry traces, metrics, and structured JSON logs (including `correlation_id` and `trace_id`, never logging secrets or raw credentials) and expose `GET /health/live`, `GET /health/ready`, `GET /api/v1/markets`, and `GET /api/v1/markets/{code}` matching a versioned OpenAPI v1 contract committed under `contracts/`. `GET /health/ready` **SHALL** return `503 Service Unavailable` **IF** PostgreSQL is unreachable, Redis is unreachable, market profiles failed to load, fewer than **2 future monthly partitions** exist for `shared.chain_snapshots` or `system.audit_log`, **OR** `APP_ENV=prod` and **zero** markets are live (`enabled: true` and `go_live: true`). | Must | `CR-API-001`, `standard-observability.md`, [nfrs.md](../../architecture/nfrs.md) |
+| `REQ-017` | Ubiquitous | **THE** FastAPI service **SHALL** emit OpenTelemetry traces, metrics, and structured JSON logs (including `correlation_id` and `trace_id`, never logging secrets or raw credentials) and expose `GET /health/live`, `GET /health/ready`, `GET /api/v1/markets` (returning the `{"markets": [...]}` envelope), and `GET /api/v1/markets/{code}` matching a versioned OpenAPI v1 contract committed under `contracts/`. `GET /health/ready` **SHALL** return `503 Service Unavailable` **IF** PostgreSQL is unreachable, Redis is unreachable, market profiles failed to load, fewer than **2 future monthly partitions** exist for `shared.chain_snapshots` or `system.audit_log`, **OR** `APP_ENV=prod` and **zero** markets are live (`enabled: true` and `go_live: true`). | Must | `CR-API-001`, `standard-observability.md`, [nfrs.md](../../architecture/nfrs.md) |
 | `REQ-018` | Ubiquitous | **THE** `app_api`, `app_worker`, and `app_relay` base roles **SHALL** be created in `M00a` with `NOBYPASSRLS` and least-privilege grants for `shared.*` and `system.*` (`app_relay` denied access to `shared.*`; `app_api` denied writes to `shared.*`; `app_api` and `app_worker` denied `SELECT`/`UPDATE`/`DELETE` on `system.audit_log` and `system.outbox_events`). | Must | [data-architecture.md](../../architecture/data-architecture.md) |
 | `REQ-019` | Ubiquitous | **THE** system **SHALL** provide an idempotent partition-maintenance routine (callable by migrations and `app_worker` / scheduled job) that ensures monthly `RANGE` partitions exist for the current month and at least **3 months ahead** for both `shared.chain_snapshots` and `system.audit_log`. | Must | [data-architecture.md](../../architecture/data-architecture.md) |
+| `REQ-020` | Event-driven | **WHEN** a pull request or push targets `main` modifying `backend/` or `contracts/`, **THE** repository **SHALL** run a minimal GitHub Actions workflow (`.github/workflows/backend-ci.yml`) executing `lint-imports`, `ruff`, `mypy`, and `pytest` (including `testcontainers` integration tests); full CI (SonarQube, security scans, frontend, IaC) remains in `M00e`. | Must | [ADR-005](../../adr/ADR-005-production-grade-from-day-one.md) |
 
 ## 6. Acceptance Criteria (`AC-xxx`)
 
@@ -83,7 +84,7 @@ Before any product capability (`M01–M05`) or downstream platform unit (`M00b�
 ### `AC-003` (links to `REQ-003`)
 - **Given** a test fixture directory containing a valid `xx.yaml` (`market_code: xx`, `enabled: true`, `go_live: false`) and an in-memory `MarketDataAdapter` stub registered solely through `bootstrap/`
 - **When** the synthetic market `xx` fitness test runs without modifying any file in `core/`, `engines/`, `compliance/`, `ai/`, `application/`, or `api/`
-- **Then** `xx` is loaded, returned by the market registry, and `get_history` / `get_chain` return canonical `ChainSnapshot` instances.
+- **Then** `xx` is loaded, returned by the market registry, and `get_history` / `get_latest_chain` return canonical `ChainSnapshot` instances.
 
 ### `AC-004` (links to `REQ-004`, `REQ-005`)
 - **Given** `us.yaml` (`enabled: true`, `go_live: false`, containing `TODO-legal`)
@@ -99,11 +100,11 @@ Before any product capability (`M01–M05`) or downstream platform unit (`M00b�
 - **Given** `us` (`enabled: true, go_live: false`), `ca` (`enabled: false, go_live: false`), and nonexistent `zz`
 - **When** `GET /api/v1/markets` is called in `APP_ENV=dev`, **Then** `us` is returned and `ca` is omitted.
 - **When** `GET /api/v1/markets/ca` and `GET /api/v1/markets/zz` are called in `APP_ENV=dev`, **Then** both return an **identical `404 Not Found`** status code and body schema/message.
-- **When** `GET /api/v1/markets/us`, `GET /api/v1/markets/ca`, and `GET /api/v1/markets/zz` are called in `APP_ENV=prod`, **Then** all three return an **identical `404 Not Found`** response, and `GET /api/v1/markets` returns an empty list `[]`.
+- **When** `GET /api/v1/markets/us`, `GET /api/v1/markets/ca`, and `GET /api/v1/markets/zz` are called in `APP_ENV=prod`, **Then** all three return an **identical `404 Not Found`** response, and `GET /api/v1/markets` returns an empty envelope `{"markets": []}`.
 
 ### `AC-007` (links to `REQ-007`, `REQ-008`, `REQ-009`)
 - **Given** `UsMarketDataAdapter` configured with a fixture sub-client and `CaMarketDataAdapter` / `IndiaMarketDataAdapter` stubs
-- **When** `UsMarketDataAdapter.get_chain` is called, it returns canonical `ChainSnapshot` models containing no raw vendor keys (e.g., no `O:` prefix or `CE`/`PE`); **When** `CaMarketDataAdapter.get_chain` or `IndiaMarketDataAdapter.get_chain` is called
+- **When** `UsMarketDataAdapter.get_latest_chain` is called, it returns canonical `ChainSnapshot` models containing no raw vendor keys (e.g., no `O:` prefix or `CE`/`PE`); **When** `CaMarketDataAdapter.get_latest_chain` or `IndiaMarketDataAdapter.get_latest_chain` is called
 - **Then** both raise `NotImplementedError` (and `IndiaMarketDataAdapter.market_code == "in"`).
 
 ### `AC-008` (links to `REQ-010`, `REQ-011` — `DISTINCT ON` `as_of` read rule)
@@ -150,6 +151,11 @@ Before any product capability (`M01–M05`) or downstream platform unit (`M00b�
 - **Given** the partition-maintenance routine runs with injected `Clock` at `2026-01-15T12:00:00Z`
 - **Then** monthly partitions exist for `2026-01`, `2026-02`, `2026-03`, and `2026-04` (current + 3 months ahead) for both `shared.chain_snapshots` and `system.audit_log`; running the routine a second time is a no-op (idempotent).
 - **When** rows are inserted across the month boundary at `2026-01-31T23:59:59Z` and `2026-02-01T00:00:00Z` (and `as_of_date = 2026-01-31` and `2026-02-01` for `shared.chain_snapshots`), **Then** both inserts succeed and land in their respective `2026_01` and `2026_02` child partitions.
+
+### `AC-016` (links to `REQ-020` — minimal backend GitHub Actions workflow)
+- **Given** `.github/workflows/backend-ci.yml` committed at the repository root
+- **When** the workflow triggers on a push or pull request touching `backend/` or `contracts/`
+- **Then** it runs `lint-imports`, `ruff` (check + format check), `mypy` (`--strict` on `core/`), and `pytest` (with `testcontainers` on a Docker-enabled runner) and fails the check on any non-zero exit code.
 
 ## 7. Non-Functional Requirements (NFRs)
 
@@ -203,6 +209,7 @@ Before any product capability (`M01–M05`) or downstream platform unit (`M00b�
 | `REQ-017` | `AC-014` | Must |
 | `REQ-018` | `AC-012` | Must |
 | `REQ-019` | `AC-014`, `AC-015` | Must |
+| `REQ-020` | `AC-016` | Must |
 
 ## Change Log
 
@@ -210,3 +217,4 @@ Before any product capability (`M01–M05`) or downstream platform unit (`M00b�
 |---|---|---|---|
 | 0.1.0 | 2026-12-17 | Antigravity (draft for Sagar Sadavarte) | Initial EARS-style requirements draft for `M00a-platform-core` |
 | 0.2.0 | 2026-12-17 | Antigravity (draft for Sagar Sadavarte) | Client-generated UUIDs / no `RETURNING`, 3-month-ahead partition maintenance (`REQ-019`/`AC-015`), all 5 PIT tables append-only + lifecycle-only updates on underlyings/contracts, outbox crash-recovery & idempotency, `PTTL`/injected `Clock` in `AC-013`, `/api/v1/markets/{code}` identical `404`, `/health/ready` `503` on `<2` future partitions or 0 live markets in `prod`, resolved `Q-001`–`Q-004` |
+| 0.2.1 | 2026-12-17 | Antigravity (amendment for Sagar Sadavarte) | Aligned `REQ-008`/`AC-003`/`AC-007` (`get_latest_chain()` + `get_dividends()`, all historical methods take `cutoff`) and `REQ-017`/`AC-006` (`{"markets": [...]}` envelope) with `design.md` v0.3.0; added minimal backend CI workflow (`REQ-020`/`AC-016`, updating `NG-04`; full CI stays in `M00e`); set `status: In Review` |
