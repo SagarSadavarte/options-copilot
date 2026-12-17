@@ -1,22 +1,59 @@
-"""Runtime market visibility gate enforcing enabled, go_live, and APP_ENV (REQ-006)."""
+"""Runtime market visibility gate enforcing enabled, go_live, effective_date, and APP_ENV."""
 
 from __future__ import annotations
 
+from enum import StrEnum
+
 from options_copilot.core.config.market_profile import MarketProfile, MarketProfileRegistry
-from options_copilot.core.errors import MarketUnavailableError
+from options_copilot.core.errors import ConfigurationError, MarketUnavailableError
+from options_copilot.core.ports.clock import Clock
+
+
+class AppEnv(StrEnum):
+    DEV = "dev"
+    STAGING = "staging"
+    PROD = "prod"
+
+
+def parse_app_env(value: str | AppEnv) -> AppEnv:
+    """Parse APP_ENV into AppEnv, failing closed with ConfigurationError on unknown/empty input."""
+    if isinstance(value, AppEnv):
+        return value
+    normalized = value.strip().lower()
+    if not normalized:
+        raise ConfigurationError("APP_ENV must be set to one of: dev, staging, prod.")
+    try:
+        return AppEnv(normalized)
+    except ValueError as exc:
+        raise ConfigurationError(
+            f"Invalid APP_ENV {value!r}; expected one of: dev, staging, prod."
+        ) from exc
 
 
 class MarketGate:
     """Filters and checks market visibility without exposing enumeration details."""
 
-    def __init__(self, registry: MarketProfileRegistry, *, app_env: str) -> None:
+    def __init__(
+        self,
+        registry: MarketProfileRegistry,
+        *,
+        app_env: str | AppEnv,
+        clock: Clock,
+    ) -> None:
         self._registry = registry
-        self._is_prod = app_env.lower() == "prod"
+        self._env = parse_app_env(app_env)
+        self._clock = clock
+
+    @property
+    def app_env(self) -> AppEnv:
+        return self._env
 
     def is_visible(self, profile: MarketProfile) -> bool:
         if not profile.enabled:
             return False
-        return not (self._is_prod and not profile.go_live)
+        if self._env is AppEnv.PROD:
+            return bool(profile.go_live) and self._clock.today_utc() >= profile.effective_date
+        return True
 
     def list_visible(self) -> tuple[MarketProfile, ...]:
         return tuple(p for p in self._registry.all() if self.is_visible(p))
