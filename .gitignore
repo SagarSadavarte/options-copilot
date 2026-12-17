@@ -22,6 +22,9 @@ Thumbs.db
 __pycache__/
 *.py[cod]
 .venv/
+.coverage
+htmlcov/
+coverage.xml
 
 # AgentKit backups
 .agentkit-backup/
