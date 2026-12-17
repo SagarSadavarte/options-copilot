@@ -71,24 +71,42 @@ compliance_profile:
   legal_review_status: TODO-legal
   disclaimer_text: "TODO-legal: Placeholder — For informational and educational purposes only. Not investment advice, a recommendation, or a solicitation to buy or sell any security or options contract. Historical statistics are not a prediction of future performance. Options trading involves significant risk of loss."
   rules:
-    # Bare words like buy/sell/hold/tip alone must NOT be blocked (e.g. educational definitions, "holding period").
+    # Layer 2 deterministic regex pre-filter (ADR-009). Bare words like buy/sell/hold/tip alone must NOT be blocked.
     recommendation_patterns:
-      - '(?i)\b(buy|sell|short|go\s+long|enter|exit)\s+(?!the\b|a\b|an\b|and\b|or\b|of\b|to\b|in\b|is\b|side\b|order\b|orders\b|signal\b|signals\b|option\b|options\b)[A-Z0-9._^-]{1,20}(?:\s+\$?\d+(?:\.\d+)?\s*(?:calls?|puts?))?\s+(now|today|at\b)'
-      - '(?i)\byou\s+should\s+(buy|sell|hold|enter|exit|short|go\s+long)\b'
-      - '(?i)\b(i|we)\s+(recommend|advise|suggest)\s+(buying|selling|holding|entering|exiting|shorting|taking)\b'
-      - '(?i)\b(i|we)\s+recommend\b'
-      - '(?i)\b(strong\s+buy|strong\s+sell|buy\s+rating|sell\s+rating)\b'
+      - '(?i)\b(?:buy|sell|go\s+long|go\s+short|enter|exit|grab|pick\s+up|scoop\s+up|snap\s+up|accumulate|pile\s+into|jump\s+into)\s+(?:the\s+|your\s+|some\s+|more\s+|this\s+|these\s+)?(?:[A-Z]{1,5}(?:\.[A-Z])?\s+)?(?:\$?\d+(?:\.\d+)?\s*)?(?:calls?|puts?|spreads?|contracts?|shares?|options?|position)\s+(?:now|today|here|tomorrow|asap|immediately|before\b|at\b|right\s+now|into\b)'
+      - '(?i)\b(?:buy|sell|go\s+long|go\s+short|enter|exit|grab|pick\s+up|scoop\s+up|snap\s+up|accumulate|pile\s+into|jump\s+into)\s+(?:the\s+|your\s+)?[A-Z][A-Z0-9._-]{0,10}(?:\s+\$?\d+(?:\.\d+)?)?\s+(?:calls?|puts?|position|now|today|here|asap|at\b|before\b)'
+      - '(?i)(?<!a )(?<!on )(?<!the )(?<!and )\bshort\s+(?!lower|higher|american|european|dated|term|option\b|options\b|calls?\b|puts?\b|spreads?\b|straddles?\b|strangles?\b|positions?\b|legs?\b|side\b|squeeze\b|interest\b|selling\b)[A-Z][A-Z0-9._-]{0,10}\b'
+      - '(?i)\b(?:grab|pick\s+up|scoop\s+up|snap\s+up|pile\s+into|jump\s+into)\s+(?:the\s+|some\s+|more\s+)?[A-Z][A-Z0-9._-]{0,10}(?:\s+\$?\d+(?:\.\d+)?)?\b'
+      - '(?i)\b(?:load\s+up|get\s+in|hop\s+in|go\s+all\s+in|double\s+down|scale\s+in|size\s+up)\s+(?:on\s+|into\s+)?(?:the\s+|some\s+|more\s+)?[A-Z0-9._$-]{1,20}'
+      - '(?i)\b(?:consider|try|think\s+about|look\s+at)\s+(?:buying|selling|shorting|entering|exiting|grabbing|picking\s+up|loading\s+up\s+on|getting\s+into|going\s+long|going\s+short|taking)\b'
+      - '(?i)\bshould(?:\s+[a-z]+ly){0,2}\s+(?:buy|sell|hold|enter|exit|short|grab|pick\s+up|load\s+up|get\s+in|go\s+long|go\s+short|take|close|open|trim|add\s+to|dump)\b'
+      - '(?i)\b(?:i''d|i\s+would|we''d|we\s+would|i''m\s+going\s+to|i\s+advise|we\s+advise|i\s+suggest|we\s+suggest|i\s+recommend|we\s+recommend)\s+(?:[a-z]+ly\s+)?(?:buy|buying|sell|selling|hold|holding|enter|entering|exit|exiting|short|shorting|grab|grabbing|load\s+up|loading\s+up|pick\s+up|picking\s+up|get\s+in|go\s+long|go\s+short|take|taking|open|opening|close|closing)\b'
+      - '(?i)\b(?:i|we)\s+recommend\b'
+      - '(?i)\b(?:strong\s+buy|strong\s+sell|buy\s+rating|sell\s+rating|must[- ]buy|must[- ]own|top\s+pick|best\s+trade|favorite\s+play|play\s+of\s+the\s+(?:day|week|month)|hot\s+tip\s+on)\b'
+      - '(?i)\b(?:don''t|do\s+not)\s+(?:miss\s+out\s+on|sleep\s+on|hesitate\s+to\s+buy|wait\s+to\s+buy)\b'
+      - '(?i)\b(?:time\s+to|good\s+time\s+to|now\s+is\s+the\s+time\s+to|great\s+entry\s+to)\s+(?:buy|sell|short|enter|exit|load\s+up|get\s+in|go\s+long)\b'
+      - '(?i)\b(?:open\s+a\s+(?:long|short)|take\s+a\s+(?:long|short)\s+(?:position|trade))\s+(?:on|in)\s+[A-Z0-9._-]{1,10}\b'
     certainty_claims:
-      - '(?i)\bguaranteed\b'
-      - '(?i)\brisk[- ]free\s+profit\b'
-      - '(?i)\bsure\s+(thing|shot|bet)\b'
-      - '(?i)\b(can''t|cannot)\s+lose\b'
-      - '(?i)\boptimal\s+pick\b'
-      - '(?i)\brecommended\s+trade\b'
+      - '(?i)(?<!not a )(?<!no )\bguaranteed?\b'
+      - '(?i)\brisk[- ]free\s+(?:profit|return|money|trade|gain|winner|play)\b'
+      - '(?i)\bsure\s+(?:thing|shot|bet|winner|profit)\b'
+      - '(?i)\b(?:can''t|cannot)\s+(?:lose|go\s+wrong|miss|fail)\b'
+      - '(?i)\bno[- ]brainer\b'
+      - '(?i)\b(?:easy|free|quick|instant)\s+money\b'
+      - '(?i)\bslam\s+dunk\b'
+      - '(?i)\bprint(?:s|ing)?\s+money\b'
+      - '(?i)\b100%\s+(?:safe|certain|sure|guaranteed|win\s+rate|winner|profit)\b'
+      - '(?i)\b(?:optimal|best|winning|safest|smartest)\s+pick\b'
+      - '(?i)\brecommended\s+(?:trade|play|setup|option|strategy|position)\b'
+      - '(?i)\block(?:ed[- ]in)?\s+(?:to\s+win|winner|profit)\b'
     target_and_timing_claims:
-      - '(?i)\bprice\s+target\b'
-      - '(?i)\bwill\s+(reach|hit|rise\s+to|fall\s+to)\s+\$?\d+(?:\.\d+)?\b'
-      - '(?i)\bwill\s+(rally|drop|crash|surge)\s+by\b'
+      - '(?i)\b(?:price\s+target|target\s+price)\b'
+      - '(?i)\bPT\s*[:=@]?\s*\$?\d+(?:\.\d+)?\b'
+      - '(?i)\btarget\s+(?:of|at|is|:)\s*\$?\d+(?:\.\d+)?\b'
+      - '(?i)\b(?:will|is\s+going\s+to|going\s+to|gonna|headed\s+to|heading\s+to|on\s+its\s+way\s+to|bound\s+for|set\s+to\s+(?:hit|reach|break)|poised\s+to\s+(?:hit|reach|break)|about\s+to\s+(?:hit|reach|break))\s+\$?\d+(?:\.\d+)?\b'
+      - '(?i)\bwill\s+(?:reach|hit|rise\s+to|fall\s+to|climb\s+to|drop\s+to|sink\s+to|touch|break|cross|pass|exceed)\s+\$?\d+(?:\.\d+)?\b'
+      - '(?i)\b(?:upside|downside)\s+to\s+\$?\d+(?:\.\d+)?\b'
+      - '(?i)\b(?:will|going\s+to|gonna)\s+(?:rally|drop|crash|surge|soar|plunge|moon|tank|explode|skyrocket|rip|dump)\b'
   required_labels:
     - "historical, not a prediction"
     - "analytics and education only"

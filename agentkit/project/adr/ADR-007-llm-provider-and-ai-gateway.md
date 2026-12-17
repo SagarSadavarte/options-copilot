@@ -37,7 +37,7 @@ informed: [Product Owner, QA Engineer]
   - **Routing & credential isolation:** Reads API keys/managed identity credentials exclusively from the secrets vault (Azure Key Vault).
   - **Pre-call checks:** Tenant/org-scoped rate limiting & token budgets (backed by Redis), prompt-injection hygiene, and PII/secret redaction so raw secrets or unnecessary personal identifiers never leave the trust boundary.
   - **Post-call validation:** Strict Pydantic/JSON Schema validation of LLM output; rejects malformed outputs or outputs that contradict deterministic input figures (`CR-AI-001`).
-  - **Compliance gate:** Every user-facing text output passes through the **Compliance agent** before returning to the caller.
+  - **Compliance gate:** Every user-facing text output passes through the **3-layer Compliance guardrail** (constrained generation, broadened regex pre-filter, fail-closed LLM classifier judge; see [ADR-009](ADR-009-compliance-guardrail-design.md)) before returning to the caller.
   - **Graceful degradation:** On timeout, rate limit, or invalid schema, never fabricate explanations; degrade cleanly by returning deterministic analytics with a clear "explanation temporarily unavailable" indicator.
   - **Audit emission:** Atomically records every LLM call and Compliance decision into the immutable audit log (see §3).
 
@@ -95,6 +95,6 @@ informed: [Product Owner, QA Engineer]
 
 ## More Information
 
-- Related ADRs: [ADR-002](ADR-002-stack-pricing-and-standard-overrides.md), [ADR-005](ADR-005-production-grade-from-day-one.md), [ADR-006](ADR-006-identity-provider.md)
+- Related ADRs: [ADR-002](ADR-002-stack-pricing-and-standard-overrides.md), [ADR-005](ADR-005-production-grade-from-day-one.md), [ADR-006](ADR-006-identity-provider.md), [ADR-009](ADR-009-compliance-guardrail-design.md)
 - Related baseline: [BASELINE.md](../BASELINE.md)
 - Related core rules & standards: `CR-AI-001` ([rule-ai-boundaries.md](../../core/rules/rule-ai-boundaries.md)), `CR-RAG-001` ([rule-rag-isolation.md](../../core/rules/rule-rag-isolation.md)), [standard-ai-security.md](../../core/standards/standard-ai-security.md)

@@ -84,13 +84,16 @@ def _validate_fixtures(
 
     allow_list = fix.get("allow")
     block_list = fix.get("block")
-    if not isinstance(allow_list, list) or not allow_list:
-        errors.append(f"{rel_fix}: 'allow' must be a non-empty list of educational sentences")
+    if not isinstance(allow_list, list) or len(allow_list) < 100:
+        n = len(allow_list) if isinstance(allow_list, list) else 0
+        errors.append(f"{rel_fix}: 'allow' must contain at least 100 educational sentences (found {n})")
         return
-    if not isinstance(block_list, list) or not block_list:
-        errors.append(f"{rel_fix}: 'block' must be a non-empty list of advice sentences")
+    if not isinstance(block_list, list) or len(block_list) < 100:
+        n = len(block_list) if isinstance(block_list, list) else 0
+        errors.append(f"{rel_fix}: 'block' must contain at least 100 advice sentences (found {n})")
         return
 
+    false_blocks: list[str] = []
     for idx, sentence in enumerate(allow_list):
         if not isinstance(sentence, str):
             errors.append(f"{rel_fix}: allow[{idx}] must be a string")
@@ -98,31 +101,62 @@ def _validate_fixtures(
         for cat, patterns in compiled_rules.items():
             for pat in patterns:
                 if pat.search(sentence):
-                    errors.append(
+                    false_blocks.append(
                         f"{rel_fix}: allow[{idx}] falsely matched {cat} ({pat.pattern!r}): {sentence!r}"
                     )
+                    break
+            else:
+                continue
+            break
 
+    false_block_rate = len(false_blocks) / len(allow_list)
+    if false_block_rate > 0.02:
+        errors.append(
+            f"{rel_fix}: allow-list false-block rate {false_block_rate:.1%} ({len(false_blocks)}/{len(allow_list)}) exceeds 2% threshold"
+        )
+        errors.extend(false_blocks)
+    elif false_blocks:
+        # Print false blocks for visibility even when <= 2%
+        for fb in false_blocks:
+            print(f"    [WARN] {fb}")
+
+    regex_checked = 0
+    judge_reserved = 0
     for idx, entry in enumerate(block_list):
         if isinstance(entry, str):
-            text, expected_cat = entry, None
+            text, expected_cat, layer = entry, None, "regex"
         elif isinstance(entry, dict) and isinstance(entry.get("text"), str):
             text = entry["text"]
             expected_cat = entry.get("expected_category")
+            layer = entry.get("layer", "regex")
         else:
-            errors.append(f"{rel_fix}: block[{idx}] must be a string or {{text, expected_category}}")
+            errors.append(f"{rel_fix}: block[{idx}] must be a string or {{text, expected_category, layer}}")
             continue
 
+        if layer == "llm_judge":
+            judge_reserved += 1
+            continue
+        if layer != "regex":
+            errors.append(f"{rel_fix}: block[{idx}] has unknown layer '{layer}' (expected 'regex' or 'llm_judge')")
+            continue
+
+        regex_checked += 1
         matched_cats = [
             cat
             for cat, patterns in compiled_rules.items()
             if any(pat.search(text) for pat in patterns)
         ]
         if not matched_cats:
-            errors.append(f"{rel_fix}: block[{idx}] did NOT match any compliance rule: {text!r}")
+            errors.append(f"{rel_fix}: block[{idx}] did NOT match any regex rule: {text!r}")
         elif expected_cat and expected_cat not in matched_cats:
             errors.append(
                 f"{rel_fix}: block[{idx}] expected '{expected_cat}', matched {matched_cats}: {text!r}"
             )
+
+    print(
+        f"    [INFO] {code} fixtures: allow={len(allow_list)} (regex false-blocks={len(false_blocks)}), "
+        f"block={len(block_list)} (regex_checked={regex_checked}, llm_judge_for_M00={judge_reserved})"
+    )
 
 
 def main() -> int:

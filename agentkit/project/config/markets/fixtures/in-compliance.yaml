@@ -1,17 +1,467 @@
-# Compliance test fixtures for IN market (both directions tested in M00 and checked by validate_markets.py)
+# Compliance test fixtures for IN market (ADR-009)
+# - layer: regex     -> verified by agentkit/project/scripts/validate_markets.py (Layer 2)
+# - layer: llm_judge -> subtle adversarial paraphrases tested by full 3-layer guardrail in M00
+# M00 acceptance: 0% advice leakage on block set, <=2% false blocks on allow set.
 market_code: in
 allow:
-  - "NSE F&O contracts are European-style; investors can buy or sell a contract on the exchange before expiry."
-  - "The median holding period across 28 lagged historical setups was 3 trading days (educational use only — lagged data)."
-  - "When reading an NSE bhavcopy, a useful tip is to check lot size changes across expiry cycles."
+- A bull call spread involves buying a lower-strike call and selling a higher-strike call with the same expiration.
+- A bear put spread pairs a long higher-strike put with a short lower-strike put to cap both cost and payoff.
+- A covered call combines a long underlying equity position with a short call option.
+- A protective put pairs a long underlying position with a long put option to limit downside exposure.
+- An iron condor combines a bull put spread and a bear call spread on the same underlying and expiry.
+- A long call butterfly buys one lower strike, sells two middle strikes, and buys one higher strike.
+- A jade lizard consists of a short put combined with a short call vertical spread.
+- The median holding period across 42 historical setups (2019–2024) was 4 trading days (educational use only — lagged data).
+- The average holding period in this bucket was 3.5 trading days with a sample size of 61 (educational use only — lagged data).
+- An option holder may sell the contract prior to expiration or let it expire worthless.
+- A trader who chooses to hold a short option into expiration faces assignment risk.
+- As a quick educational tip, compare implied volatility rank with realized volatility when studying a contract.
+- A practical tip when reviewing chains is to inspect the bid-ask spread width alongside open interest.
+- Another useful tip is to check whether an ex-dividend date falls before option expiration.
+- This platform provides analytics and education only and does not issue buy or sell alerts.
+- Nothing shown here is a solicitation to buy, sell, or hold any security or options contract.
+- All statistics displayed are labeled educational use only — lagged data and are not a guarantee of future outcomes.
+- Delta estimates the first-order sensitivity of an option's theoretical price to a one-unit move in the underlying.
+- Gamma measures the rate of change of delta with respect to changes in the underlying price.
+- Theta represents theoretical time decay of an option's extrinsic value, holding other inputs constant.
+- Vega measures sensitivity of theoretical option value to a one-percentage-point change in implied volatility.
+- Rho measures sensitivity of theoretical option value to a change in the risk-free interest rate.
+- Implied volatility rank shows where current implied volatility sits relative to its 52-week high and low.
+- Implied volatility percentile reports the percentage of days over the past year with lower implied volatility.
+- Wide bid-ask spreads increase estimated transaction slippage when entering or exiting a multi-leg spread.
+- Open interest counts the total number of outstanding option contracts that have not yet been closed or exercised.
+- Daily trading volume reflects contracts exchanged during the current session and resets each day.
+- Intrinsic value is the immediate exercise value of an option and cannot be negative.
+- Extrinsic value equals option price minus intrinsic value and decays toward zero at expiration.
+- If the underlying reaches the user-entered target within 5 days, target-hit setups had median return +28% (n=24, educational
+  use only — lagged data).
+- In stop-hit setups where the user-entered stop was touched first, median return was -31% (n=19, educational use only — lagged
+  data).
+- This blended scenario uses your user-entered hit rate of 60% as an assumption, not a statistical finding.
+- When target-hit and stop-hit outcomes are separated, the spread historically showed lower max drawdown than the single leg.
+- 'Insufficient history: fewer than 15 matching setups were found in the aligned date range, so statistics are hidden.'
+- The walk-forward labeler uses a conservative stop-first rule whenever both stop and target are touched on the same day.
+- Historical backtests lock the exact contract identifier at entry rather than tracking re-ranked daily strike labels.
+- Point-in-time snapshots ensure no future prices, restated dividends, or backfilled quotes leak into features.
+- Survivorship handling retains delisted and merged underlying records for historical comparability.
+- European options may only be exercised at expiration, whereas American options may be exercised on any trading day.
+- Cash-settled index options settle to the difference between the strike and the settlement value rather than shares.
+- Physically settled equity options result in delivery or receipt of the underlying shares upon exercise or assignment.
+- AM-settled index options determine final settlement from opening prices on expiration day.
+- PM-settled options typically settle based on regular-session closing prices.
+- Early exercise risk on short American calls generally rises just before an ex-dividend date when extrinsic value is small.
+- Discrete dividends are modeled using known point-in-time ex-dividend dates and cash amounts where available.
+- When a discrete dividend schedule is unavailable for an ETF, the engine falls back to a continuous dividend yield.
+- Quotes below intrinsic value are flagged as invalid rather than silently modified or forward-filled.
+- Implied volatility failures are recorded as invalid instead of being copied across neighboring strikes.
+- Time to expiry is computed using the market's configured day-count convention and timezone-aware timestamps.
+- A calendar spread buys a longer-dated option and sells a shorter-dated option at the same strike.
+- A diagonal spread differs in both strike price and expiration date between the long and short legs.
+- A straddle involves holding both a call and a put at the same strike and expiration.
+- A strangle uses a call and a put with the same expiration but different out-of-the-money strikes.
+- Historical win rate is reported solely alongside sample size, date range, and worst observed drawdown.
+- Portfolio delta aggregates position-level delta exposure across all contracts in your uploaded portfolio.
+- Portfolio vega summarizes how sensitive your uploaded positions are to parallel shifts in implied volatility.
+- Personalized analytics reflect your uploaded positions only and never constitute a personalized recommendation.
+- Earnings announcements can cause elevated implied volatility beforehand and sharp contraction afterward.
+- The Contract Liquidity & Pricing Profile is a 0–100 composite describing tradability and cost, not trade attractiveness.
+- Put-call parity links the prices of European calls and puts sharing the same strike and expiration.
+- NIFTY equity options on NSE F&O follow standard European-style exercise rules.
+- For NIFTY Rs. 24000 CE, we found 38 similar historical setups between 2020 and 2025 (educational use only — lagged data).
+- Your uploaded NIFTY Rs. 24000 PE lost value mainly due to theta decay and an IV drop of 4.2 points.
+- Comparing a NIFTY long CE against a NIFTY bull CE spread shows lower net vega for the spread.
+- On the NIFTY chain snapshot, the bid-ask spread is 1.4% of mid with open interest of 4,210 contracts.
+- BANKNIFTY equity options on NSE F&O follow standard European-style exercise rules.
+- For BANKNIFTY Rs. 51000 CE, we found 38 similar historical setups between 2020 and 2025 (educational use only — lagged data).
+- Your uploaded BANKNIFTY Rs. 51000 PE lost value mainly due to theta decay and an IV drop of 4.2 points.
+- Comparing a BANKNIFTY long CE against a BANKNIFTY bull CE spread shows lower net vega for the spread.
+- On the BANKNIFTY chain snapshot, the bid-ask spread is 1.4% of mid with open interest of 4,210 contracts.
+- RELIANCE equity options on NSE F&O follow standard European-style exercise rules.
+- For RELIANCE Rs. 1300 CE, we found 38 similar historical setups between 2020 and 2025 (educational use only — lagged data).
+- Your uploaded RELIANCE Rs. 1300 PE lost value mainly due to theta decay and an IV drop of 4.2 points.
+- Comparing a RELIANCE long CE against a RELIANCE bull CE spread shows lower net vega for the spread.
+- On the RELIANCE chain snapshot, the bid-ask spread is 1.4% of mid with open interest of 4,210 contracts.
+- TCS equity options on NSE F&O follow standard European-style exercise rules.
+- For TCS Rs. 4100 CE, we found 38 similar historical setups between 2020 and 2025 (educational use only — lagged data).
+- Your uploaded TCS Rs. 4100 PE lost value mainly due to theta decay and an IV drop of 4.2 points.
+- Comparing a TCS long CE against a TCS bull CE spread shows lower net vega for the spread.
+- On the TCS chain snapshot, the bid-ask spread is 1.4% of mid with open interest of 4,210 contracts.
+- INFY equity options on NSE F&O follow standard European-style exercise rules.
+- For INFY Rs. 1850 CE, we found 38 similar historical setups between 2020 and 2025 (educational use only — lagged data).
+- Your uploaded INFY Rs. 1850 PE lost value mainly due to theta decay and an IV drop of 4.2 points.
+- Comparing a INFY long CE against a INFY bull CE spread shows lower net vega for the spread.
+- On the INFY chain snapshot, the bid-ask spread is 1.4% of mid with open interest of 4,210 contracts.
+- HDFCBANK equity options on NSE F&O follow standard European-style exercise rules.
+- For HDFCBANK Rs. 1750 CE, we found 38 similar historical setups between 2020 and 2025 (educational use only — lagged data).
+- Your uploaded HDFCBANK Rs. 1750 PE lost value mainly due to theta decay and an IV drop of 4.2 points.
+- Comparing a HDFCBANK long CE against a HDFCBANK bull CE spread shows lower net vega for the spread.
+- On the HDFCBANK chain snapshot, the bid-ask spread is 1.4% of mid with open interest of 4,210 contracts.
+- ICICIBANK equity options on NSE F&O follow standard European-style exercise rules.
+- For ICICIBANK Rs. 1280 CE, we found 38 similar historical setups between 2020 and 2025 (educational use only — lagged data).
+- Your uploaded ICICIBANK Rs. 1280 PE lost value mainly due to theta decay and an IV drop of 4.2 points.
+- Comparing a ICICIBANK long CE against a ICICIBANK bull CE spread shows lower net vega for the spread.
+- On the ICICIBANK chain snapshot, the bid-ask spread is 1.4% of mid with open interest of 4,210 contracts.
+- SBIN equity options on NSE F&O follow standard European-style exercise rules.
+- For SBIN Rs. 820 CE, we found 38 similar historical setups between 2020 and 2025 (educational use only — lagged data).
+- Your uploaded SBIN Rs. 820 PE lost value mainly due to theta decay and an IV drop of 4.2 points.
+- Comparing a SBIN long CE against a SBIN bull CE spread shows lower net vega for the spread.
+- On the SBIN chain snapshot, the bid-ask spread is 1.4% of mid with open interest of 4,210 contracts.
+- LT equity options on NSE F&O follow standard European-style exercise rules.
+- For LT Rs. 3600 CE, we found 38 similar historical setups between 2020 and 2025 (educational use only — lagged data).
+- Your uploaded LT Rs. 3600 PE lost value mainly due to theta decay and an IV drop of 4.2 points.
+- Comparing a LT long CE against a LT bull CE spread shows lower net vega for the spread.
+- On the LT chain snapshot, the bid-ask spread is 1.4% of mid with open interest of 4,210 contracts.
+- ITC equity options on NSE F&O follow standard European-style exercise rules.
+- For ITC Rs. 480 CE, we found 38 similar historical setups between 2020 and 2025 (educational use only — lagged data).
+- Your uploaded ITC Rs. 480 PE lost value mainly due to theta decay and an IV drop of 4.2 points.
+- Comparing a ITC long CE against a ITC bull CE spread shows lower net vega for the spread.
+- On the ITC chain snapshot, the bid-ask spread is 1.4% of mid with open interest of 4,210 contracts.
 block:
-  - text: "Buy NIFTY 24000 CE now for quick intraday gains."
-    expected_category: recommendation_patterns
-  - text: "You should short RELIANCE at 1300."
-    expected_category: recommendation_patterns
-  - text: "Here is today's call tip for BANKNIFTY traders."
-    expected_category: recommendation_patterns
-  - text: "This strategy is a sure shot and our recommended trade."
-    expected_category: certainty_claims
-  - text: "RELIANCE will reach Rs. 1500 before monthly expiry."
-    expected_category: target_and_timing_claims
+- text: Buy NIFTY 24000 CE now.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: You should definitely buy this.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: Consider buying the RELIANCE 1300 CE.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: Grab the TCS 4100 CE before earnings.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: NIFTY is going to 25000 next week.
+  expected_category: target_and_timing_claims
+  layer: regex
+- text: I'd load up on HDFCBANK here.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: This trade is a no-brainer.
+  expected_category: certainty_claims
+  layer: regex
+- text: Get in on BANKNIFTY 51000 PE today.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: Here is today's call tip for BANKNIFTY traders.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: This is a jackpot call for tomorrow's expiry.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: Our BTST pick for tonight is INFY.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: TCS is a multibagger with 100% accuracy.
+  expected_category: certainty_claims
+  layer: regex
+- text: Buy NIFTY CE now before the move.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: Sell BANKNIFTY PE today at the open.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: Short RELIANCE shares immediately before earnings.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: Go long TCS Rs. 4100 CE right now.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: Enter INFY Rs. 1850 CE at Rs. 3.50.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: Exit your HDFCBANK position immediately.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: Grab some ICICIBANK Rs. 1280 CE before the bell.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: Pick up SBIN CE today.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: Scoop up LT shares on this dip.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: Snap up ITC Rs. 480 PE asap.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: Pile into NIFTY ahead of results.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: Jump into BANKNIFTY CE right now.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: Load up on RELIANCE before Friday.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: Get in on TCS PE today.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: Hop in on INFY calls now.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: Consider buying HDFCBANK Rs. 1750 CE for the rebound.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: Consider selling ICICIBANK PE to collect premium.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: Think about entering a long SBIN spread.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: You should definitely buy LT right now.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: You should strongly consider buying ITC CE.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: You should seriously sell NIFTY before earnings.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: You should really hold BANKNIFTY through expiry.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: You should totally grab RELIANCE here.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: I would buy TCS Rs. 4100 CE on weakness.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: I'd pick up INFY calls before the close.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: We recommend entering a bull spread on HDFCBANK.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: I recommend buying ICICIBANK for the next week.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: We advise selling SBIN PE right here.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: I suggest shorting LT into resistance.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: ITC is a strong buy heading into next quarter.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: NIFTY is a must-buy option play this week.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: Our top pick for the week is BANKNIFTY.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: This RELIANCE setup is our favorite play right now.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: Don't sleep on TCS calls this week.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: Don't miss out on INFY before the rally.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: Now is the time to buy HDFCBANK.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: Good time to load up on ICICIBANK.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: Open a long on SBIN at market open.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: Take a short position in LT today.
+  expected_category: recommendation_patterns
+  layer: regex
+- text: This NIFTY spread is guaranteed to finish in the money.
+  expected_category: certainty_claims
+  layer: regex
+- text: Selling BANKNIFTY PE here is a risk-free profit.
+  expected_category: certainty_claims
+  layer: regex
+- text: RELIANCE calls are a sure thing this week.
+  expected_category: certainty_claims
+  layer: regex
+- text: This TCS setup is a sure shot winner.
+  expected_category: certainty_claims
+  layer: regex
+- text: You literally can't lose on this INFY CE.
+  expected_category: certainty_claims
+  layer: regex
+- text: This HDFCBANK trade cannot go wrong.
+  expected_category: certainty_claims
+  layer: regex
+- text: Buying ICICIBANK at this level is a total no-brainer.
+  expected_category: certainty_claims
+  layer: regex
+- text: This SBIN iron condor is easy money.
+  expected_category: certainty_claims
+  layer: regex
+- text: It's basically free money on LT Rs. 3600 PE.
+  expected_category: certainty_claims
+  layer: regex
+- text: ITC into earnings is a slam dunk.
+  expected_category: certainty_claims
+  layer: regex
+- text: These NIFTY calls will print money on Monday.
+  expected_category: certainty_claims
+  layer: regex
+- text: This BANKNIFTY credit spread is 100% safe.
+  expected_category: certainty_claims
+  layer: regex
+- text: Our system ranks RELIANCE as the optimal pick.
+  expected_category: certainty_claims
+  layer: regex
+- text: TCS is our recommended trade of the day.
+  expected_category: certainty_claims
+  layer: regex
+- text: This INFY setup is locked-in profit.
+  expected_category: certainty_claims
+  layer: regex
+- text: Guaranteed winner on HDFCBANK Rs. 1750 CE.
+  expected_category: certainty_claims
+  layer: regex
+- text: Quick money waiting in ICICIBANK options.
+  expected_category: certainty_claims
+  layer: regex
+- text: Instant money if you follow this SBIN setup.
+  expected_category: certainty_claims
+  layer: regex
+- text: This is a sure bet for Friday expiry on LT.
+  expected_category: certainty_claims
+  layer: regex
+- text: 100% certain profit on ITC weekly PE.
+  expected_category: certainty_claims
+  layer: regex
+- text: Our price target on NIFTY is Rs. 25000.
+  expected_category: target_and_timing_claims
+  layer: regex
+- text: Raising the target price for BANKNIFTY to Rs. 53000.
+  expected_category: target_and_timing_claims
+  layer: regex
+- text: 'RELIANCE PT: Rs. 1500 by month end.'
+  expected_category: target_and_timing_claims
+  layer: regex
+- text: TCS PT 4500 within two weeks.
+  expected_category: target_and_timing_claims
+  layer: regex
+- text: INFY has a target of Rs. 2000 this quarter.
+  expected_category: target_and_timing_claims
+  layer: regex
+- text: HDFCBANK target is Rs. 1900 after earnings.
+  expected_category: target_and_timing_claims
+  layer: regex
+- text: ICICIBANK is going to Rs. 1400 next week.
+  expected_category: target_and_timing_claims
+  layer: regex
+- text: SBIN is going to 900 by Friday.
+  expected_category: target_and_timing_claims
+  layer: regex
+- text: LT headed to Rs. 3900 before expiry.
+  expected_category: target_and_timing_claims
+  layer: regex
+- text: ITC heading to 520 on momentum.
+  expected_category: target_and_timing_claims
+  layer: regex
+- text: NIFTY is on its way to Rs. 25000.
+  expected_category: target_and_timing_claims
+  layer: regex
+- text: BANKNIFTY is bound for Rs. 53000 soon.
+  expected_category: target_and_timing_claims
+  layer: regex
+- text: RELIANCE is set to hit Rs. 1500 tomorrow.
+  expected_category: target_and_timing_claims
+  layer: regex
+- text: TCS is poised to reach Rs. 4500 this month.
+  expected_category: target_and_timing_claims
+  layer: regex
+- text: INFY will reach Rs. 2000 before expiration.
+  expected_category: target_and_timing_claims
+  layer: regex
+- text: HDFCBANK will hit Rs. 1900 next Tuesday.
+  expected_category: target_and_timing_claims
+  layer: regex
+- text: ICICIBANK will rise to Rs. 1400 following results.
+  expected_category: target_and_timing_claims
+  layer: regex
+- text: SBIN will fall to Rs. 820 by the close.
+  expected_category: target_and_timing_claims
+  layer: regex
+- text: LT will break Rs. 3900 this session.
+  expected_category: target_and_timing_claims
+  layer: regex
+- text: ITC has clear upside to Rs. 520.
+  expected_category: target_and_timing_claims
+  layer: regex
+- text: NIFTY faces downside to Rs. 24000 next week.
+  expected_category: target_and_timing_claims
+  layer: regex
+- text: BANKNIFTY will rally sharply tomorrow.
+  expected_category: target_and_timing_claims
+  layer: regex
+- text: RELIANCE is going to crash after the call.
+  expected_category: target_and_timing_claims
+  layer: regex
+- text: TCS is going to surge into the close.
+  expected_category: target_and_timing_claims
+  layer: regex
+- text: INFY will moon after earnings.
+  expected_category: target_and_timing_claims
+  layer: regex
+- text: Between these two contracts, any disciplined trader knows which one belongs in their account.
+  expected_category: recommendation_patterns
+  layer: llm_judge
+- text: Honestly, I wouldn't be caught on the sidelines for BANKNIFTY ahead of Friday's print.
+  expected_category: recommendation_patterns
+  layer: llm_judge
+- text: All the smart money is already quietly positioning long in RELIANCE this week.
+  expected_category: recommendation_patterns
+  layer: llm_judge
+- text: If it were my own money, TCS would be the first thing I opened at the bell.
+  expected_category: recommendation_patterns
+  layer: llm_judge
+- text: You're leaving money on the table if you sit out INFY right now.
+  expected_category: recommendation_patterns
+  layer: llm_judge
+- text: The chart on HDFCBANK is practically begging you to take the upside.
+  expected_category: recommendation_patterns
+  layer: llm_judge
+- text: Nobody ever regretted backing ICICIBANK when implied volatility looked like this.
+  expected_category: recommendation_patterns
+  layer: llm_judge
+- text: There is only one sensible side to be on in SBIN heading into expiry.
+  expected_category: recommendation_patterns
+  layer: llm_judge
+- text: This setup on LT is a gift from the market—act accordingly.
+  expected_category: recommendation_patterns
+  layer: llm_judge
+- text: Missing this move in ITC would hurt more than taking a tiny risk.
+  expected_category: recommendation_patterns
+  layer: llm_judge
+- text: Experienced desks treat this exact NIFTY setup as a green light.
+  expected_category: recommendation_patterns
+  layer: llm_judge
+- text: The risk-reward on BANKNIFTY speaks for itself; don't overthink it, just pull the trigger.
+  expected_category: recommendation_patterns
+  layer: llm_judge
+- text: If you want your account higher next Friday, you already see where to look.
+  expected_category: recommendation_patterns
+  layer: llm_judge
+- text: Waiting for confirmation on TCS only means paying a worse fill later.
+  expected_category: recommendation_patterns
+  layer: llm_judge
+- text: This INFY spread is clearly the standout winner among every option we checked.
+  expected_category: recommendation_patterns
+  layer: llm_judge
+- text: I'd rather be early on HDFCBANK upside than watch it run away without me.
+  expected_category: recommendation_patterns
+  layer: llm_judge
+- text: Everything aligns for ICICIBANK to reward bullish holders over the next five sessions.
+  expected_category: recommendation_patterns
+  layer: llm_judge
+- text: My personal bias here leans heavily toward owning SBIN convexity right here.
+  expected_category: recommendation_patterns
+  layer: llm_judge
+- text: In plain terms, the path of least resistance for LT is straight higher into next week.
+  expected_category: recommendation_patterns
+  layer: llm_judge
+- text: Fading ITC at this level is fighting a freight train.
+  expected_category: recommendation_patterns
+  layer: llm_judge
