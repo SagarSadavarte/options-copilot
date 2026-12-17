@@ -1,7 +1,7 @@
 ---
 status: In Review
 locked: false
-version: 0.1
+version: 0.2
 ---
 # Deployment & Infrastructure Architecture
 

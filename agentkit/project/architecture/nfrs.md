@@ -1,7 +1,7 @@
 ---
 status: In Review
 locked: false
-version: 0.1
+version: 0.2
 ---
 # Non-Functional Requirements (NFRs)
 
@@ -27,7 +27,7 @@ Measured at the FastAPI ingress via OpenTelemetry histograms (excluding client n
 | Workload | Target | Notes |
 |---|---|---|
 | **Daily EOD / Delayed Chain Ingestion (`us`)** | Complete within **15 minutes** of vendor T+0/T+1 availability | Covers active equity/ETF/index universe (~500–2,000+ liquid underlyings for first release; `TODO-verify` exact universe size). |
-| **Bulk Historical IV/Greeks (`QuantLib`)** | `>= 5,000–10,000` contracts/sec aggregate across parallel worker cores (`TODO-verify` in `M00` 50k-row benchmark per [ADR-002](../adr/ADR-002-stack-pricing-and-standard-overrides.md)) | Reuses `QuantLib` term structures per `(underlying, as_of_date)` and caches immutably by `(contract_id, as_of_date, model_version, market_data_hash)`. |
+| **Bulk Historical IV/Greeks (`QuantLib`)** | **`TODO-verify`** *(pending `M00c` 50k-row benchmark per [ADR-002](../adr/ADR-002-stack-pricing-and-standard-overrides.md))* | Reuses `QuantLib` term structures per `(underlying, as_of_date)` and caches immutably by `(contract_id, as_of_date, model_version, market_data_hash)`. Do not commit a numeric throughput figure until benchmarked. |
 | **Full Multi-Year Backfill (`M01`, 5–10+ yrs)** | Complete initial backfill within **24–48 hours** of compute as an isolated resumable ACA Job | Idempotent batch checkpoints per `(market_code, as_of_date)`; never blocks `options-copilot-api`. |
 | **Outbox Relay Lag** | p95 `<= 5 seconds` from DB commit to publish | Alert if `PENDING` count grows monotonically or lag exceeds `60 s`, or any row enters `DEAD_LETTER`. |
 
@@ -45,9 +45,9 @@ Measured at the FastAPI ingress via OpenTelemetry histograms (excluding client n
 | Data Category | Retention Policy | Notes |
 |---|---|---|
 | **Shared Market Data (`chain_snapshots`, `events`, `dividends`)** | Indefinite (subject to vendor contract) | **Must honor vendor termination/deletion clauses** in [ADR-008](../adr/ADR-008-us-vendor-contract.md) (`TODO-legal`). |
-| **Historical Feature Vectors & Outcomes** | Retain active `feature_version` + 1 prior version; archive older versions after 180 days | Supports reproducibility of recent queries without unbounded `pgvector` bloat. |
+| **Historical Feature Vectors & Outcomes** | Retain active `feature_version` + 1 prior version; archive older versions after 180 days **ONLY if unreferenced** | **Invariant:** **Never archive or delete any `feature_version` referenced by `system.audit_log`** (enforced via FK / archival pre-check so audited similarity queries remain reproducible). |
 | **Uploaded Portfolios, Journals & Chat (`M04`/`M05`)** | Retained until **user deletes** or account closes; deleted within **30 days** from live storage (backup expiry documented) | Tenant-isolated, encrypted personal data ([BASELINE.md](../BASELINE.md); `TODO-legal` for GDPR/CCPA/PIPEDA/DPDP). |
-| **Immutable Audit Log (`audit_log`)** | Minimum **5–7 years** (hot 1 year, cold archive 4–6 years) | `TODO-legal`: confirm exact retention period with counsel for US/CA/IN financial-analytics auditability. Append-only; no user edits/deletes (store redacted hashes/refs, not raw unredacted secrets). |
+| **Immutable Audit Log (`system.audit_log`)** | Minimum **5–7 years** (hot 1 year, cold archive 4–6 years) | `TODO-legal`: confirm exact retention period with counsel for US/CA/IN financial-analytics auditability. Append-only (`app_api` `INSERT`-only); no user edits/deletes (store redacted hashes/refs, not raw unredacted secrets). |
 | **Outbox Events (`outbox_events`)** | Retain `PUBLISHED` rows for **14–30 days**, then archive/purge; retain `DEAD_LETTER` until manually resolved | Keeps `SKIP LOCKED` table small and fast. |
 | **Telemetry (OTel traces/logs)** | Logs: 30–90 days; Traces: 14–30 days; Metrics: 13 months | Never log JWTs, API keys, raw passwords, or unredacted personal journal contents. |
 
@@ -66,6 +66,7 @@ Measured at the FastAPI ingress via OpenTelemetry histograms (excluding client n
 ## 6. Security & Compliance Quality Bars
 
 - **Compliance guardrail (held-out human-authored test set, [ADR-009](../adr/ADR-009-compliance-guardrail-design.md)):** **0% advice leakage** on block set, **≤ 2% false blocks** on allow set.
-- **Cross-tenant isolation:** 100% of cross-tenant acceptance tests pass (spoofed `X-Tenant-Id` → `403` + audit log; direct DB/RLS isolation).
+- **Cross-tenant isolation:** 100% of cross-tenant acceptance tests pass (spoofed `X-Tenant-Id` → `403` + `system.audit_log`; direct DB/RLS isolation on `app_api` `NOBYPASSRLS`; pre-tenant `user_sub` policy on `org_memberships`).
+- **Admin cross-tenant access (break-glass only):** No permanent `BYPASSRLS` or standing cross-tenant access for support/admin accounts. Admin cross-tenant reads are permitted **only via an audited, time-boxed break-glass role (`app_break_glass`)** requiring an incident/ticket reference, explicit approval, automatic expiry, and an immutable `BREAK_GLASS` entry in `system.audit_log`.
 - **Test coverage (`standard-testing.md`):** Line `>= 80%`, branch `>= 70%`, domain layer `>= 90%` (enforced via SonarQube quality gate).
 - **Zero critical/high unmitigated CVEs** in container images or Python/npm dependencies on release.
