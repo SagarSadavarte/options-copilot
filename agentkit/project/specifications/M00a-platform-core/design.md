@@ -1,11 +1,11 @@
 ---
-status: In Review # Draft | In Review | Approved (Human only)
+status: Approved # Draft | In Review | Approved (Human only)
 module: M00a-platform-core
 owner: Sagar Sadavarte
 version: 0.3.3
 requirements_version: 0.2.1
-approved_by: ""
-approved_at: ""
+approved_by: "Sagar Sadavarte"
+approved_at: "2026-12-17"
 ---
 # Design: `M00a-platform-core`
 
@@ -1036,4 +1036,4 @@ ALTER DEFAULT PRIVILEGES FOR ROLE app_schema_owner IN SCHEMA system
 | 0.3.0   | 2026-12-17 | Antigravity (draft for Sagar Sadavarte)     | Relay sets `SET LOCAL` timeouts in every claim tx (noting `ALTER ROLE` on `NOLOGIN` group role is docs-only; `M00e` sets on `svc_relay_login`) + `SHOW lock_timeout = 10s` member-login test; Alembic `env.py` runs `SET ROLE app_schema_owner` + ownership & default-privileges tests                                                                                                                                                                                                                                                                                                                              |
 | 0.3.1   | 2026-12-17 | Antigravity (amendment for Sagar Sadavarte) | Set `requirements_version: 0.2.1`, added `.github/workflows/backend-ci.yml` to §3 and `AC-016` to §13; set `status: In Review`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | 0.3.2   | 2026-12-17 | Antigravity (amendment for Sagar Sadavarte) | Fixed §14 OTel instrumentation version range to `>=0.49b0,<1.0` (matching OTel API `1.28+` line); added `import-linter` contract `7b` (`adapters` depends only on `core`) to §3 and `layers-and-dependency-rules.md`; set `status: In Review`                                                                                                                                                                                                                                                                                                                                                                     |
-| 0.3.3   | 2026-12-17 | Antigravity (amendment for Sagar Sadavarte) | Core hardening pass: `MarketDataAdapter` historical underlying methods take `underlying_id: UUID` and added `resolve_underlying(...)` (`get_latest_chain` keeps ticker); added `append/get_*_as_of` for corporate actions and risk-free curves on `MarketDataRepository`; added `AuditCategory` and `CorporateActionType` enums to §3; deep-frozen/hashable models, UTC offset 0 & domain field validations; set `status: In Review`                                                                                                                                                                                                |
+| 0.3.3   | 2026-12-17 | Antigravity (amendment for Sagar Sadavarte) | Core hardening pass: `MarketDataAdapter` historical underlying methods take `underlying_id: UUID` and added `resolve_underlying(...)` (`get_latest_chain` keeps ticker); added `append/get_*_as_of` for corporate actions and risk-free curves on `MarketDataRepository`; added `AuditCategory` and `CorporateActionType` enums to §3; deep-frozen/hashable models, UTC offset 0 & domain field validations; set `status: In Review`                                                                                                                                                                             |
