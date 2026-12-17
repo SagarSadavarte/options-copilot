@@ -2,7 +2,7 @@
 status: Draft # Draft | In Review | Approved (Human only)
 module: M00a-platform-core
 owner: Sagar Sadavarte
-version: 0.2.0
+version: 0.3.0
 requirements_version: 0.2.0
 approved_by: ""
 approved_at: ""
@@ -440,7 +440,7 @@ components:
 
 ## 8. Alembic Migration Plan & Exact DDL
 
-All migrations run asynchronously via `async_engine_from_config` + `connection.run_sync(...)` (`asyncpg`) under `app_schema_owner` (`NOLOGIN`, entered by the CI migration login via membership). Runtime group roles (`app_api`, `app_worker`, `app_relay`) are created **`NOLOGIN INHERIT NOBYPASSRLS`** with **zero passwords in SQL**.
+All migrations run asynchronously via `async_engine_from_config` + `connection.run_sync(...)` (`asyncpg`). **`migrations/env.py` executes `SET ROLE app_schema_owner;` before running migrations** (after `0001` ensures `app_schema_owner` exists, and before `0002`+) so every table, sequence, and function created in `shared` and `system` is owned by `app_schema_owner` and automatically triggers `ALTER DEFAULT PRIVILEGES FOR ROLE app_schema_owner`. Runtime group roles (`app_api`, `app_worker`, `app_relay`) are created **`NOLOGIN INHERIT NOBYPASSRLS`** with **zero passwords in SQL**.
 
 > **Login membership (`M00e`):** In `M00e`, Terraform provisions per-workload login identities (Azure Managed Identities or Key Vault-backed `LOGIN INHERIT` roles: `svc_api_login`, `svc_worker_login`, `svc_relay_login`) and grants each membership in its corresponding group role (`GRANT app_api TO svc_api_login;`). Because both the group role and login role have `INHERIT`, application code connects directly as the login identity and **never** uses `SET ROLE`.
 
@@ -472,7 +472,9 @@ END $$;
 ALTER SCHEMA shared OWNER TO app_schema_owner;
 ALTER SCHEMA system OWNER TO app_schema_owner;
 
--- Relay session timeouts (publish_timeout < lock_timeout < idle_in_transaction_session_timeout)
+-- Documentation / reference defaults on the NOLOGIN group role (NOTE: PostgreSQL does NOT
+-- inherit ALTER ROLE ... SET settings onto member login roles; M00e MUST apply these same
+-- ALTER ROLE settings to svc_relay_login, AND the relay enforces SET LOCAL in every claim tx).
 ALTER ROLE app_relay SET lock_timeout = '10s';
 ALTER ROLE app_relay SET statement_timeout = '10s';
 ALTER ROLE app_relay SET idle_in_transaction_session_timeout = '15s';
@@ -896,10 +898,15 @@ ALTER DEFAULT PRIVILEGES FOR ROLE app_schema_owner IN SCHEMA system
 ## 10. Outbox Relay Loop Specification
 
 - **Poll interval:** `1.0 s` when idle; immediate re-poll when a full `batch_size` (`50`) is returned.
-- **Timeouts (strictly ordered):**
+- **Timeouts (strictly ordered & enforced per claim transaction):**
   - `publish_timeout_seconds = 5.0` (enforced via `asyncio.wait_for(publisher.publish(event), timeout=publish_timeout_seconds)`)
-  - `lock_timeout = 10s` (role default on `app_relay`)
-  - `idle_in_transaction_session_timeout = 15s` (role default on `app_relay`)
+  - At the **start of every claim transaction**, `OutboxRepository.claim_pending` executes:
+    ```sql
+    SET LOCAL lock_timeout = '10s';
+    SET LOCAL statement_timeout = '10s';
+    SET LOCAL idle_in_transaction_session_timeout = '15s';
+    ```
+    *(Required because PostgreSQL does not inherit `ALTER ROLE ... SET` from a `NOLOGIN` group role onto member login roles; `M00e` also sets these same defaults on `svc_relay_login`.)*
   - **Invariant:** `publish_timeout < lock_timeout < idle_in_transaction_session_timeout`, validated at startup in `settings.py` so a stalled downstream publisher is cancelled and retried before Postgres terminates the transaction or holds a lock too long.
 - **Backoff formula** (after failure on attempt `k = attempts + 1`, where `k < max_attempts`):
   - `base_delay = 2.0` seconds, `max_delay = 300.0` seconds (5 minutes)
@@ -954,8 +961,8 @@ ALTER DEFAULT PRIVILEGES FOR ROLE app_schema_owner IN SCHEMA system
 | `AC-008` | Integration | `integration/test_chain_snapshots_pit.py`, `integration/test_corporate_events_and_dividends_pit.py` | `DISTINCT ON` `as_of` read across 2 revisions with `cutoff` before rev1, between rev1/rev2, and after rev2; **earnings date moved after and before `cutoff`** (and `cancelled` status) on `corporate_events` and `dividends` revisions. |
 | `AC-009` | Integration | `integration/test_pit_immutability_and_lifecycle.py` | `UPDATE`/`DELETE` denied (`42501`) on **all 5 PIT tables**; duplicate `(natural_key, known_at_ts_utc)` rejected (`23505`); lifecycle-only `UPDATE` succeeds on `underlyings`/`option_contracts` + writes `*_lifecycle_history`; immutable column or non-increasing `known_at_ts_utc` rejected; **`app_worker` (and `app_api`) cannot `INSERT`/`UPDATE`/`DELETE` into `*_lifecycle_history` directly (`42501`)**. |
 | `AC-010` | Integration | `integration/test_outbox_atomicity.py` | Commit persists domain + outbox row; rollback removes both (async UoW). |
-| `AC-011` | Integration | `integration/test_outbox_relay.py` | Concurrent `SKIP LOCKED` (no double-claim), exponential backoff, `DEAD_LETTER` + audit row at `max_attempts`, `publish_timeout < lock_timeout` validation & timeout retry, and **crash-between-publish-and-mark** redelivery deduplicated by `system.processed_events`. |
-| `AC-012` | Integration | `integration/test_insert_only_grants.py`, `integration/test_member_login_grants.py` | Connects **directly as member `LOGIN INHERIT` roles** (NOT via `SET ROLE`) for `app_api`, `app_worker`, and `app_relay`; verifies `audit_repo.append` and `outbox_repo.add` succeed **without `SELECT` / `RETURNING`**, and `SELECT`/`UPDATE`/`DELETE` raise `42501`. |
+| `AC-011` | Integration | `integration/test_outbox_relay.py` | Concurrent `SKIP LOCKED` (no double-claim), exponential backoff, `DEAD_LETTER` + audit row at `max_attempts`, `publish_timeout < lock_timeout` validation & timeout retry, **as a member login inside a claim tx asserts `SHOW lock_timeout == '10s'`** (plus `statement_timeout` & `idle_in_transaction_session_timeout`), and **crash-between-publish-and-mark** redelivery deduplicated by `system.processed_events`. |
+| `AC-012` | Integration | `integration/test_insert_only_grants.py`, `integration/test_member_login_grants.py` | Connects **directly as member `LOGIN INHERIT` roles** (NOT via `SET ROLE`) for `app_api`, `app_worker`, and `app_relay`; verifies `audit_repo.append` and `outbox_repo.add` succeed **without `SELECT` / `RETURNING`**, and `SELECT`/`UPDATE`/`DELETE` raise `42501`. Also verifies **every table, sequence, and function in `shared` and `system` is owned by `app_schema_owner`**, and that a table created in a subsequent migration (under `SET ROLE app_schema_owner`) automatically inherits `ALTER DEFAULT PRIVILEGES`. |
 | `AC-013` | Integration + Unit | `integration/test_redis_cache.py`, `unit/test_rate_limiter_clock.py` | Real Redis **`PTTL`** in `(0, 30_000]` ms (**no `time.sleep`**); injected `Clock` tests TTL/window rollover; `allow()` enforces limit. |
 | `AC-014` | Contract + Integration | `contract/test_openapi_v1.py`, `integration/test_health_api.py` | OpenAPI v1 validation for `/health/live`, `/health/ready`, `/api/v1/markets`, `/api/v1/markets/{code}`; `ready` returns `503` on DB down, Redis down, `<2` future partitions, or 0 live markets in `prod`. |
 | `AC-015` | Integration | `integration/test_partition_maintenance.py` | `ensure_monthly_partitions` creates current + 3 months ahead (idempotent); month-boundary inserts (`2026-01-31T23:59:59Z` vs `2026-02-01T00:00:00Z`) route to `2026_01` and `2026_02` partitions. |
@@ -1005,3 +1012,4 @@ ALTER DEFAULT PRIVILEGES FOR ROLE app_schema_owner IN SCHEMA system
 |---|---|---|---|
 | 0.1.0 | 2026-12-17 | Antigravity (draft for Sagar Sadavarte) | Initial `M00a-platform-core` design covering `requirements.md` v0.2.0 |
 | 0.2.0 | 2026-12-17 | Antigravity (draft for Sagar Sadavarte) | `NOLOGIN INHERIT NOBYPASSRLS` roles + `M00e` login membership + member-login test; async SQLAlchemy + `asyncpg` end-to-end; all historical ports take `cutoff` & return canonical types (`UnderlyingBar`) + explicit `get_latest_chain()`; drift-free keys & statuses on `corporate_events`/`dividends` + earnings-date moved PIT tests; drop `pgcrypto`, `pg_catalog` first in `SECURITY DEFINER` `search_path`, `NOLOGIN` `app_schema_owner`, direct history `INSERT`-denied test; `ALTER DEFAULT PRIVILEGES`; relay `publish_timeout < lock_timeout` + `idle_in_transaction_session_timeout` |
+| 0.3.0 | 2026-12-17 | Antigravity (draft for Sagar Sadavarte) | Relay sets `SET LOCAL` timeouts in every claim tx (noting `ALTER ROLE` on `NOLOGIN` group role is docs-only; `M00e` sets on `svc_relay_login`) + `SHOW lock_timeout = 10s` member-login test; Alembic `env.py` runs `SET ROLE app_schema_owner` + ownership & default-privileges tests |
