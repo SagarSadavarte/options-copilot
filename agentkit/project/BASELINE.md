@@ -72,6 +72,7 @@ version: 0.1
   - [ADR-007: LLM Provider and AI Gateway](adr/ADR-007-llm-provider-and-ai-gateway.md) — `Accepted`
   - [ADR-008: US Vendor Contract Selection](adr/ADR-008-us-vendor-contract.md) — `Proposed` *(pending quotes & written licensing)*
   - [ADR-009: Three-Layer Compliance Guardrail Design](adr/ADR-009-compliance-guardrail-design.md) — `Accepted`
+  - [ADR-010: Single-Language Python Backend (First Release M00–M05)](adr/ADR-010-single-language-python-backend.md) — `Proposed`
 
 ## Security & Compliance Invariants
 

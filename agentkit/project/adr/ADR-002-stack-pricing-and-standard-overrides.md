@@ -128,7 +128,7 @@ Per `AGENTS.md` §2 and `project.yaml`, the following Java/Spring-specific items
 
 ## More Information
 
-- Related ADR: [ADR-001](ADR-001-market-agnostic-core.md), [ADR-005](ADR-005-production-grade-from-day-one.md), [ADR-006](ADR-006-identity-provider.md), [ADR-007](ADR-007-llm-provider-and-ai-gateway.md)
+- Related ADR: [ADR-001](ADR-001-market-agnostic-core.md), [ADR-005](ADR-005-production-grade-from-day-one.md), [ADR-006](ADR-006-identity-provider.md), [ADR-007](ADR-007-llm-provider-and-ai-gateway.md), [ADR-010](ADR-010-single-language-python-backend.md)
 - Related baseline: [BASELINE.md](../BASELINE.md)
 - Related standards: [standard-testing.md](../../core/standards/standard-testing.md), [standard-documentation.md](../../core/standards/standard-documentation.md)
 - Related config: [project.yaml](../project.yaml)
