@@ -12,23 +12,23 @@ First of five sequential platform spec units (`M00a → M00b → M00c → M00d �
 
 ## Specification Artifacts
 
-| Artifact | Path | Status | Version | Approved By | Approved At |
-|---|---|---|---|---|---|
-| Requirements | [`requirements.md`](./requirements.md) | In Review | 0.2.1 | — | — |
-| Design | [`design.md`](./design.md) | In Review | 0.3.2 | — | — |
-| Tasks | [`tasks.md`](./tasks.md) | Draft | 0.1.1 | — | — |
-| Verification Report | `verification-report.md` | — | — | — | — |
+| Artifact            | Path                                    | Status    | Version | Approved By     | Approved At     |
+| ------------------- | --------------------------------------- | --------- | ------- | --------------- | --------------- |
+| Requirements        | [`requirements.md`](./requirements.md) | In Review | 0.2.1   | —              | —              |
+| Design              | [`design.md`](./design.md)             | Approved  | 0.3.2   | Sagar Sadavarte | `2026-12-17`  |
+| Tasks               | [`tasks.md`](./tasks.md)               | Draft     | 0.1.1   | —              | —              |
+| Verification Report | `verification-report.md`              | —        | —      | —              | —              |
 
 ## Related ADRs
 
-| ADR | Title | Status |
-|---|---|---|
-| [ADR-001](../../adr/ADR-001-market-agnostic-core.md) | Market-Agnostic Core with Configurable Market Adapters | Accepted |
+| ADR                                                                 | Title                                                                   | Status   |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------- | -------- |
+| [ADR-001](../../adr/ADR-001-market-agnostic-core.md)                 | Market-Agnostic Core with Configurable Market Adapters                  | Accepted |
 | [ADR-002](../../adr/ADR-002-stack-pricing-and-standard-overrides.md) | Production Stack, American Pricing Library, and Core Standard Overrides | Accepted |
-| [ADR-003](../../adr/ADR-003-us-market-data-vendor.md) | US Market Data Integration Pattern (First Release) | Accepted |
-| [ADR-004](../../adr/ADR-004-legacy-prototype-reuse.md) | Legacy Prototype Reuse and Known-Issues Disposition | Accepted |
-| [ADR-005](../../adr/ADR-005-production-grade-from-day-one.md) | Production-Grade from Day One | Accepted |
-| [ADR-008](../../adr/ADR-008-us-vendor-contract.md) | US Vendor Contract Selection | Proposed |
+| [ADR-003](../../adr/ADR-003-us-market-data-vendor.md)                | US Market Data Integration Pattern (First Release)                      | Accepted |
+| [ADR-004](../../adr/ADR-004-legacy-prototype-reuse.md)               | Legacy Prototype Reuse and Known-Issues Disposition                     | Accepted |
+| [ADR-005](../../adr/ADR-005-production-grade-from-day-one.md)        | Production-Grade from Day One                                           | Accepted |
+| [ADR-008](../../adr/ADR-008-us-vendor-contract.md)                   | US Vendor Contract Selection                                            | Proposed |
 
 ## Dependencies
 
