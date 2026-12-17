@@ -1,7 +1,7 @@
 ---
 id: ADR-004
 title: Legacy Prototype Reuse and Known-Issues Disposition
-status: Proposed # Proposed | Accepted | Deprecated | Superseded by ADR-YYYY
+status: Accepted # Proposed | Accepted | Deprecated | Superseded by ADR-YYYY
 date: 2026-12-17
 decision_makers: [Sagar Sadavarte]
 consulted: [Backend Engineer, Data Engineer, QA Engineer, Product Owner]

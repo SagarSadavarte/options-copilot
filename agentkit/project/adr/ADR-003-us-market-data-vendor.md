@@ -1,7 +1,7 @@
 ---
 id: ADR-003
 title: US Market Data Integration Pattern (First Release)
-status: Proposed # Proposed | Accepted | Deprecated | Superseded by ADR-YYYY
+status: Accepted # Proposed | Accepted | Deprecated | Superseded by ADR-YYYY
 date: 2026-12-17
 decision_makers: [Sagar Sadavarte]
 consulted: [Data Engineer, Backend Engineer, Security Engineer, Product Owner]

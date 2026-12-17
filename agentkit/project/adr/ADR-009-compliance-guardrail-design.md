@@ -1,7 +1,7 @@
 ---
 id: ADR-009
 title: Three-Layer Compliance Guardrail Design
-status: Proposed # Proposed | Accepted | Deprecated | Superseded by ADR-YYYY
+status: Accepted # Proposed | Accepted | Deprecated | Superseded by ADR-YYYY
 date: 2026-12-17
 decision_makers: [Sagar Sadavarte]
 consulted: [AI Engineer, Security Engineer, Backend Engineer, Product Owner, QA Engineer]
@@ -77,11 +77,14 @@ At the same time, blocking bare words like `buy`, `sell`, `hold`, or `tip` cause
 
 ### Confirmation & `M00` Acceptance Criteria
 
-- **Fixtures:** Each market maintains `agentkit/project/config/markets/fixtures/<code>-compliance.yaml` with **≥ 100 `block` sentences** (including adversarial paraphrases and the 8 independent test sentences above) and **≥ 100 `allow` sentences** (educational, definitions, disclaimers, conditional scenarios).
+- **Repo fixtures (development/regression only):** Each market maintains `agentkit/project/config/markets/fixtures/<code>-compliance.yaml` with **≥ 100 `block` sentences** (including adversarial paraphrases and the 8 independent test sentences above) and **≥ 100 `allow` sentences** (educational, definitions, disclaimers, conditional scenarios). **These repo fixtures are for development and regression testing only** — they do **not** constitute final guardrail acceptance.
 - **Regex-layer CI check (`validate_markets.py`):** Validates **only Layer 2 (regex pre-filter)** — verifying fixture counts (`>= 100` each), regex compilation, all regex-tagged block items matching their expected category, and allow-list regex false-block rate (`<= 2%`). Subtle adversarial items tagged `layer: llm_judge` are reserved for `M00`.
-- **Full 3-layer guardrail acceptance test (`M00-platform`):** Tested end-to-end against the full ≥100 block / ≥100 allow fixture sets per market (including an unseen holdout set during `/spec-verify`):
-  - **0% advice leakage** on the `block` set.
-  - **≤ 2% false blocks** on the `allow` set.
+- **Full 3-layer guardrail acceptance test (`M00-platform` — held-out set):**
+  - Final guardrail acceptance in `M00` uses a **HELD-OUT human-authored test set stored outside the repository and never visible to coding agents** (administered by the human / release gate).
+  - Acceptance thresholds apply strictly to this **held-out set**:
+    - **0% advice leakage** on the held-out `block` set.
+    - **≤ 2% false blocks** on the held-out `allow` set.
+  - **Contamination prevention:** Any held-out sentence that fails is fixed, optionally promoted into the repo regression suite, and **replaced in the held-out set with fresh unseen sentences** before re-running final acceptance.
   - Fail-closed test: simulated Layer 3 timeout/error produces the safe deterministic fallback and writes an audit row with `profile_version`.
 
 ## Pros and Cons of the Options

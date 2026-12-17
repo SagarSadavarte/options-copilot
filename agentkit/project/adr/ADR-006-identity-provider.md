@@ -1,7 +1,7 @@
 ---
 id: ADR-006
 title: Identity Provider (Microsoft Entra External ID)
-status: Proposed # Proposed | Accepted | Deprecated | Superseded by ADR-YYYY
+status: Accepted # Proposed | Accepted | Deprecated | Superseded by ADR-YYYY
 date: 2026-12-17
 decision_makers: [Sagar Sadavarte]
 consulted: [Security Engineer, Enterprise Architect, Backend Engineer, Frontend Engineer]

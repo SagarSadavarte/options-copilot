@@ -1,7 +1,7 @@
 ---
 id: ADR-005
 title: Production-Grade from Day One (No Throwaway MVP Stack)
-status: Proposed # Proposed | Accepted | Deprecated | Superseded by ADR-YYYY
+status: Accepted # Proposed | Accepted | Deprecated | Superseded by ADR-YYYY
 date: 2026-12-17
 decision_makers: [Sagar Sadavarte]
 consulted: [Enterprise Architect, DDD Architect, Security Engineer, Backend Engineer, Frontend Engineer, Data Engineer]

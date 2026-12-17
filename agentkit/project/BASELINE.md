@@ -60,17 +60,18 @@ version: 0.1
 - **Multi-tenancy decision:** **Organization-based tenants from day one** (`CR-TENANT-001` and `CR-RAG-001` enabled). Each retail user receives an **auto-created single-member organization** at signup; teams and white-label deployments are enabled through configuration, not a schema redesign. Tenant resolution and cross-tenant isolation follow the authoritative **tenant-resolution rule in [ADR-005](adr/ADR-005-production-grade-from-day-one.md)**.
 - **Agents & platform decision:** Build **`M00-platform`** before `M01-historical-similarity`. `M00-platform` includes **only**: market profile loader, canonical data model, `MarketDataAdapter` port + `us` adapter, pricing/Greeks/IV engine, the **Compliance** agent (final reviewer; no AI-generated output reaches the user unreviewed), and agent orchestration plumbing. The **Historical** agent ships with `M01`; **Market**, **Volatility**, **Portfolio**, and **Education** agents ship with the modules that need them (`M02+`). Deterministic engines calculate; AI explains — the LLM never computes numbers (`CR-AI-001`).
 - **Legacy reference prototypes:** `legacy/copi.py` and `legacy/simulated_trades.py` are **read-only reference files**, never imported into production code. Reuse decisions and known bugs will be recorded in planned `ADR-004`.
-- Architecture docs: `agentkit/project/architecture/`
+- Architecture docs (`agentkit/project/architecture/`, all `status: In Review`, `locked: false`):
+  - [system-context.md](architecture/system-context.md) · [module-map.md](architecture/module-map.md) · [layers-and-dependency-rules.md](architecture/layers-and-dependency-rules.md) · [data-architecture.md](architecture/data-architecture.md) · [ai-and-compliance-flow.md](architecture/ai-and-compliance-flow.md) · [deployment.md](architecture/deployment.md) · [nfrs.md](architecture/nfrs.md)
 - Architecture Decision Records:
   - [ADR-001: Market-Agnostic Core with Configurable Market Adapters](adr/ADR-001-market-agnostic-core.md) — `Accepted`
-  - [ADR-002: Production Stack, American Pricing Library, and Core Standard Overrides](adr/ADR-002-stack-pricing-and-standard-overrides.md) — `Proposed`
-  - [ADR-003: US Market Data Integration Pattern (First Release)](adr/ADR-003-us-market-data-vendor.md) — `Proposed`
-  - [ADR-004: Legacy Prototype Reuse and Known-Issues Disposition](adr/ADR-004-legacy-prototype-reuse.md) — `Proposed`
-  - [ADR-005: Production-Grade from Day One](adr/ADR-005-production-grade-from-day-one.md) — `Proposed`
-  - [ADR-006: Identity Provider (Microsoft Entra External ID)](adr/ADR-006-identity-provider.md) — `Proposed`
-  - [ADR-007: LLM Provider and AI Gateway](adr/ADR-007-llm-provider-and-ai-gateway.md) — `Proposed`
+  - [ADR-002: Production Stack, American Pricing Library, and Core Standard Overrides](adr/ADR-002-stack-pricing-and-standard-overrides.md) — `Accepted`
+  - [ADR-003: US Market Data Integration Pattern (First Release)](adr/ADR-003-us-market-data-vendor.md) — `Accepted`
+  - [ADR-004: Legacy Prototype Reuse and Known-Issues Disposition](adr/ADR-004-legacy-prototype-reuse.md) — `Accepted`
+  - [ADR-005: Production-Grade from Day One](adr/ADR-005-production-grade-from-day-one.md) — `Accepted`
+  - [ADR-006: Identity Provider (Microsoft Entra External ID)](adr/ADR-006-identity-provider.md) — `Accepted`
+  - [ADR-007: LLM Provider and AI Gateway](adr/ADR-007-llm-provider-and-ai-gateway.md) — `Accepted`
   - [ADR-008: US Vendor Contract Selection](adr/ADR-008-us-vendor-contract.md) — `Proposed` *(pending quotes & written licensing)*
-  - [ADR-009: Three-Layer Compliance Guardrail Design](adr/ADR-009-compliance-guardrail-design.md) — `Proposed`
+  - [ADR-009: Three-Layer Compliance Guardrail Design](adr/ADR-009-compliance-guardrail-design.md) — `Accepted`
 
 ## Security & Compliance Invariants
 
@@ -91,7 +92,7 @@ version: 0.1
 - **Current phase:** Project kickoff & architecture foundation (Step 0/1 complete; awaiting human review of `BASELINE.md`, `project.yaml`, and `ADR-001`).
 - **Ordered next steps (pending approval):**
   1. Approve `ADR-001` (`status: Accepted`) and review `project.yaml`; keep `BASELINE.md` `locked: false` until `M00-platform` specs are approved.
-  2. Complete and approve kickoff ADRs (`ADR-002`–`ADR-007`; `ADR-008` remains `Proposed` until vendor quotes and written licensing are received).
+  2. Kickoff ADRs `ADR-001`–`ADR-007` and `ADR-009` are `Accepted` (`ADR-008` remains `Proposed` until vendor quotes and written licensing are received). Review and approve `agentkit/project/architecture/` docs (`status: In Review`).
   3. Specify and build **`M00-platform`** (market profile loader, canonical data model, `MarketDataAdapter` port + `us` adapter, pricing/Greeks/IV engine, Compliance agent, and agent orchestration plumbing) via `/spec-new` → `/spec-design` → `/spec-tasks` (stopping for human approval at each gate). Once `M00-platform` specs are approved, lock `BASELINE.md`.
   4. Specify and build **`M01-historical-similarity`** (including the Historical agent) via `/spec-new` → `/spec-design` → `/spec-tasks`.
   5. Subsequent MVP modules (`M02+`): Option Analyzer, Strategy Comparison (including conditional scenario analysis), Portfolio Exposure Analytics, and Chat Explanations (shipping the Market, Volatility, Portfolio, and Education agents with the modules that need them).

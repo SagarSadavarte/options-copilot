@@ -1,7 +1,7 @@
 ---
 id: ADR-007
 title: LLM Provider and AI Gateway
-status: Proposed # Proposed | Accepted | Deprecated | Superseded by ADR-YYYY
+status: Accepted # Proposed | Accepted | Deprecated | Superseded by ADR-YYYY
 date: 2026-12-17
 decision_makers: [Sagar Sadavarte]
 consulted: [AI Engineer, Security Engineer, Enterprise Architect, Backend Engineer]

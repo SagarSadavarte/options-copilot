@@ -1,7 +1,7 @@
 ---
 id: ADR-002
 title: Production Stack, American Pricing Library, and Core Standard Overrides
-status: Proposed # Proposed | Accepted | Deprecated | Superseded by ADR-YYYY
+status: Accepted # Proposed | Accepted | Deprecated | Superseded by ADR-YYYY
 date: 2026-12-17
 decision_makers: [Sagar Sadavarte]
 consulted: [DDD Architect, Backend Engineer, Frontend Engineer, Data Engineer, QA Engineer]
