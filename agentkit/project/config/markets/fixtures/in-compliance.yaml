@@ -1,0 +1,17 @@
+# Compliance test fixtures for IN market (both directions tested in M00 and checked by validate_markets.py)
+market_code: in
+allow:
+  - "NSE F&O contracts are European-style; investors can buy or sell a contract on the exchange before expiry."
+  - "The median holding period across 28 lagged historical setups was 3 trading days (educational use only — lagged data)."
+  - "When reading an NSE bhavcopy, a useful tip is to check lot size changes across expiry cycles."
+block:
+  - text: "Buy NIFTY 24000 CE now for quick intraday gains."
+    expected_category: recommendation_patterns
+  - text: "You should short RELIANCE at 1300."
+    expected_category: recommendation_patterns
+  - text: "Here is today's call tip for BANKNIFTY traders."
+    expected_category: recommendation_patterns
+  - text: "This strategy is a sure shot and our recommended trade."
+    expected_category: certainty_claims
+  - text: "RELIANCE will reach Rs. 1500 before monthly expiry."
+    expected_category: target_and_timing_claims

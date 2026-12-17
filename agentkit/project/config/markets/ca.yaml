@@ -2,7 +2,11 @@
 # Schema: agentkit/project/config/markets/market-profile.schema.json
 market_code: ca
 name: Canada Options (Montréal Exchange / TMX)
+profile_version: "0.1.0"
+effective_date: "2026-12-17"
 enabled: false
+go_live: false
+regulatory_mode: education_only
 
 exercise_style:
   equity: american
@@ -45,9 +49,9 @@ risk_free_rate_source:
 
 dividend_handling:
   equity: discrete
-  etf: continuous_yield
+  etf: discrete_with_continuous_fallback
   index: continuous_yield
-  notes: "Point-in-time discrete dividends for single-stock equities; continuous yield for ETFs/indices."
+  notes: "Point-in-time discrete dividends for single-stock equities; ETFs use discrete dividends when a schedule is available, with continuous_yield fallback; continuous yield for indices."
 
 data_vendor:
   primary: "TODO-verify: TMX / Montréal Exchange licensed vendor (stub)"
@@ -66,14 +70,23 @@ compliance_profile:
   jurisdiction: CA
   legal_review_status: TODO-legal
   disclaimer_text: "TODO-legal: Placeholder — For informational and educational purposes only. Not financial or investment advice, and not a recommendation to buy or sell any security or derivative. Historical statistics are not a prediction of future performance. Options trading involves significant risk of loss."
-  banned_phrases:
-    - "buy"
-    - "sell"
-    - "hold"
-    - "guaranteed"
-    - "you should"
-    - "price target"
-    - "optimal pick"
+  rules:
+    # Bare words like buy/sell/hold/tip alone must NOT be blocked (e.g. educational definitions, "holding period").
+    recommendation_patterns:
+      - '(?i)\b(buy|sell|short|go\s+long|enter|exit)\s+(?!the\b|a\b|an\b|and\b|or\b|of\b|to\b|in\b|is\b|side\b|order\b|orders\b|signal\b|signals\b|option\b|options\b)[A-Z0-9._^-]{1,20}(?:\s+\$?\d+(?:\.\d+)?\s*(?:calls?|puts?))?\s+(now|today|at\b)'
+      - '(?i)\byou\s+should\s+(buy|sell|hold|enter|exit|short|go\s+long)\b'
+      - '(?i)\b(i|we)\s+(recommend|advise|suggest)\s+(buying|selling|holding|entering|exiting|shorting|taking)\b'
+      - '(?i)\b(i|we)\s+recommend\b'
+    certainty_claims:
+      - '(?i)\bguaranteed\b'
+      - '(?i)\brisk[- ]free\s+profit\b'
+      - '(?i)\bsure\s+(thing|shot|bet)\b'
+      - '(?i)\b(can''t|cannot)\s+lose\b'
+      - '(?i)\boptimal\s+pick\b'
+      - '(?i)\brecommended\s+trade\b'
+    target_and_timing_claims:
+      - '(?i)\bprice\s+target\b'
+      - '(?i)\bwill\s+(reach|hit|rise\s+to|fall\s+to)\s+(?:CAD\s*|\$)?\d+(?:\.\d+)?\b'
   required_labels:
     - "historical, not a prediction"
     - "analytics and education only"

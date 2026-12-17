@@ -2,7 +2,11 @@
 # Schema: agentkit/project/config/markets/market-profile.schema.json
 market_code: us
 name: United States Options (OCC / OPRA)
+profile_version: "0.1.0"
+effective_date: "2026-12-17"
 enabled: true
+go_live: false
+regulatory_mode: education_only
 
 exercise_style:
   equity: american
@@ -44,9 +48,9 @@ risk_free_rate_source:
 
 dividend_handling:
   equity: discrete
-  etf: continuous_yield
+  etf: discrete_with_continuous_fallback
   index: continuous_yield
-  notes: "Point-in-time ex-dividend dates and cash amounts for single-stock equities per ADR-002; continuous yield fallback when discrete schedule is unavailable."
+  notes: "Point-in-time ex-dividend dates and cash amounts for single-stock equities per ADR-002. ETFs use discrete dividends when a schedule is available, with continuous_yield fallback."
 
 data_vendor:
   primary: "TODO-verify: Pending signed contract per ADR-008 (pattern in ADR-003)"
@@ -66,17 +70,25 @@ compliance_profile:
   jurisdiction: US
   legal_review_status: TODO-legal
   disclaimer_text: "TODO-legal: Placeholder — For informational and educational purposes only. Not investment advice, a recommendation, or a solicitation to buy or sell any security or options contract. Historical statistics are not a prediction of future performance. Options trading involves significant risk of loss."
-  banned_phrases:
-    - "buy"
-    - "sell"
-    - "hold"
-    - "guaranteed"
-    - "you should"
-    - "price target"
-    - "sure thing"
-    - "risk-free profit"
-    - "optimal pick"
-    - "recommended trade"
+  rules:
+    # Bare words like buy/sell/hold/tip alone must NOT be blocked (e.g. educational definitions, "holding period").
+    recommendation_patterns:
+      - '(?i)\b(buy|sell|short|go\s+long|enter|exit)\s+(?!the\b|a\b|an\b|and\b|or\b|of\b|to\b|in\b|is\b|side\b|order\b|orders\b|signal\b|signals\b|option\b|options\b)[A-Z0-9._^-]{1,20}(?:\s+\$?\d+(?:\.\d+)?\s*(?:calls?|puts?))?\s+(now|today|at\b)'
+      - '(?i)\byou\s+should\s+(buy|sell|hold|enter|exit|short|go\s+long)\b'
+      - '(?i)\b(i|we)\s+(recommend|advise|suggest)\s+(buying|selling|holding|entering|exiting|shorting|taking)\b'
+      - '(?i)\b(i|we)\s+recommend\b'
+      - '(?i)\b(strong\s+buy|strong\s+sell|buy\s+rating|sell\s+rating)\b'
+    certainty_claims:
+      - '(?i)\bguaranteed\b'
+      - '(?i)\brisk[- ]free\s+profit\b'
+      - '(?i)\bsure\s+(thing|shot|bet)\b'
+      - '(?i)\b(can''t|cannot)\s+lose\b'
+      - '(?i)\boptimal\s+pick\b'
+      - '(?i)\brecommended\s+trade\b'
+    target_and_timing_claims:
+      - '(?i)\bprice\s+target\b'
+      - '(?i)\bwill\s+(reach|hit|rise\s+to|fall\s+to)\s+\$?\d+(?:\.\d+)?\b'
+      - '(?i)\bwill\s+(rally|drop|crash|surge)\s+by\b'
   required_labels:
     - "historical, not a prediction"
     - "analytics and education only"

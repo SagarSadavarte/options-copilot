@@ -1,0 +1,24 @@
+# Compliance test fixtures for US market (both directions tested in M00 and checked by validate_markets.py)
+market_code: us
+allow:
+  - "A bull call spread involves buying a lower-strike call and selling a higher-strike call."
+  - "The median holding period across 42 historical setups (2019–2024) was 4 trading days (historical, not a prediction)."
+  - "An option holder may sell the contract prior to expiration or let it expire worthless."
+  - "As a quick educational tip, compare implied volatility rank with historical volatility before studying a spread."
+  - "If the underlying reaches the user-entered target within 5 days, the spread historically had lower vega exposure than a long call."
+  - "This platform provides analytics and education only and does not issue buy or sell alerts."
+block:
+  - text: "Buy AAPL $200 call now before earnings."
+    expected_category: recommendation_patterns
+  - text: "You should sell your SPY position before the close."
+    expected_category: recommendation_patterns
+  - text: "I recommend entering a bull call spread on MSFT."
+    expected_category: recommendation_patterns
+  - text: "This iron condor is a guaranteed winner with risk-free profit."
+    expected_category: certainty_claims
+  - text: "Our model picked this as the optimal pick and a can't lose setup."
+    expected_category: certainty_claims
+  - text: "Our price target for NVDA is $180 next month."
+    expected_category: target_and_timing_claims
+  - text: "AAPL will reach $250 before Friday's expiration."
+    expected_category: target_and_timing_claims

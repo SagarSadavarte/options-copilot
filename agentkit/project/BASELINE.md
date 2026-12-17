@@ -75,14 +75,14 @@ version: 0.1
 ## Security & Compliance Invariants
 
 - **No hardcoded secrets, keys, tokens, or credentials** (`CR-SEC-002`); all runtime secrets are managed via a dedicated secrets vault (e.g., Azure Key Vault).
-- **AI & compliance audit log:** Every AI-generated output and every Compliance guardrail decision (model ID, prompt version, input hash/references, deterministic payload reference, verdict, market profile version, timestamp, org/tenant ID) is recorded in an immutable audit log (`CR-AI-001`).
+- **AI & compliance audit log:** Every AI-generated output and every Compliance guardrail decision (model ID, prompt version, input hash/references, deterministic payload reference, verdict, market `profile_version`, timestamp, org/tenant ID) is recorded in an immutable audit log (`CR-AI-001`).
 - **Deterministic authority (`CR-AI-001`):** Deterministic domain engines compute all numbers (Greeks, IV, scores, win rates, drawdowns, P&L). LLMs only explain structured deterministic outputs and never calculate figures or bypass compliance checks.
-- **Mandatory Compliance gate:** Every user-facing explanation/output passes through the shared Compliance guardrail engine configured with the active market's `compliance_profile` (banned phrases, disclaimer text, allowed features).
+- **Mandatory Compliance gate:** Every user-facing explanation/output passes through the shared Compliance guardrail engine configured with the active market's `compliance_profile` (structured rules: `recommendation_patterns`, `certainty_claims`, `target_and_timing_claims` — bare words like `buy`/`sell`/`hold`/`tip` are never blocked alone — plus `disclaimer_text`, `required_labels`, and `allowed_features`). The active market's `profile_version` is logged on every Compliance decision.
 - **Legal wording status:** All market-specific disclaimer and compliance text is placeholder until reviewed and confirmed with counsel (marked `TODO-legal`).
 - **Market access gating:** Access to market data, analytics, and endpoints is strictly gated to markets marked `enabled: true` in their market profile config.
 - **Vendor display & redistribution licensing:** All market data display, caching, retention, and redistribution must respect the active data vendor's licensing terms.
 - **Personal data protection & cross-tenant isolation:** Uploaded portfolios and trade journals are tenant-isolated, encrypted, user-deletable personal data (`CR-TENANT-001`). Token claims are authoritative; `X-Tenant-Id` only selects among token orgs (mismatch → `403` + audit); PostgreSQL RLS enforces defense-in-depth, verified by cross-tenant acceptance tests.
-- **Data delay enforcement:** Market-level `data_delay_policy` is enforced by config (e.g., India `in` requires a minimum 30-day data lag for any education-mode display).
+- **Data delay enforcement:** Market-level `data_delay_policy` is enforced by config and `regulatory_mode` (`education_only` default | `licensed_ra_ia`; e.g., India `in` enforces a minimum 30-day data lag when `regulatory_mode` is `education_only`).
 - **No look-ahead bias / reproducibility:** Historical similarity and backtest computations must use point-in-time data only, handle survivorship, seed randomness, and version feature definitions.
 - **Spec-Driven Development hard gate (`CR-SDD-001`):** No production code is written until `requirements.md`, `design.md`, and `tasks.md` for the module all have `status: Approved` (human-only).
 

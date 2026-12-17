@@ -2,7 +2,11 @@
 # Schema: agentkit/project/config/markets/market-profile.schema.json
 market_code: in
 name: India Options (NSE F&O)
+profile_version: "0.1.0"
+effective_date: "2026-12-17"
 enabled: false
+go_live: false
+regulatory_mode: education_only
 
 exercise_style:
   equity: european
@@ -33,10 +37,10 @@ trading_calendar: XNSE
 
 expiry_schedule:
   daily: null
-  weekly: "Tuesdays for NSE's designated benchmark index weekly contract (NIFTY), effective 2025-09-01 per SEBI circular SEBI/HO/MRD/TPD-1/P/CIR/2025/76 (dated 2025-05-26); prior contracts used Thursdays."
-  monthly: "Last Tuesday of the expiry month for NSE F&O contracts, effective 2025-09-01 (previously last Thursday)."
-  holiday_rule: "Preceding trading day when Tuesday is an exchange holiday (TODO-verify any exceptions)."
-  notes: "Historical backtests spanning before and after 2025-09-01 must respect actual historical expiry dates from bhavcopy rather than applying Tuesday retroactively."
+  weekly: "TODO-verify: Tuesdays for NSE's designated benchmark index weekly contract (NIFTY), reported effective 2025-09-01 per SEBI circular SEBI/HO/MRD/TPD-1/P/CIR/2025/76 (dated 2025-05-26); prior contracts used Thursdays."
+  monthly: "TODO-verify: Last Tuesday of the expiry month for NSE F&O contracts, reported effective 2025-09-01 (previously last Thursday)."
+  holiday_rule: "Preceding trading day when expiry day is an exchange holiday (TODO-verify any exceptions)."
+  notes: "TODO-verify circular number SEBI/HO/MRD/TPD-1/P/CIR/2025/76 and 2025-09-01 Tuesday effective date against official NSE/SEBI circulars before enabling. Historical backtests spanning the transition must respect actual historical expiry dates from bhavcopy."
 
 risk_free_rate_source:
   name: "RBI Treasury Bill / FBIL MIBOR curve"
@@ -61,24 +65,33 @@ data_delay_policy:
   mode: lagged_education
   min_delay_minutes: 0
   min_lag_days: 30
+  applies_when_regulatory_mode:
+    - education_only
   regulatory_basis: "TODO-legal: SEBI circular dated 8 May 2026, effective 1 July 2026 — minimum 30-day data lag required for education-mode display (verify exact circular number, exemptions, and permitted derived-analytics scope with counsel)."
-  notes: "Enforced strictly at the API/adapter boundary before enabling in.yaml."
+  notes: "Enforced strictly at the API/adapter boundary whenever regulatory_mode is education_only (see ADR-005). If a future licensed_ra_ia mode is enabled, update via counsel review and a new profile_version."
 
 compliance_profile:
   jurisdiction: IN
   legal_review_status: TODO-legal
   disclaimer_text: "TODO-legal: Placeholder — For educational purposes only using lagged historical data. Not investment advice, research analyst service, or a recommendation to buy or sell any security or derivative. Historical statistics are not a prediction of future performance. Options trading involves substantial risk of loss."
-  banned_phrases:
-    - "buy"
-    - "sell"
-    - "hold"
-    - "guaranteed"
-    - "you should"
-    - "price target"
-    - "sure shot"
-    - "tip"
-    - "call tip"
-    - "optimal pick"
+  rules:
+    # Bare words like buy/sell/hold/tip alone must NOT be blocked (e.g. educational definitions, "holding period", "call option tip").
+    recommendation_patterns:
+      - '(?i)\b(buy|sell|short|go\s+long|enter|exit)\s+(?!the\b|a\b|an\b|and\b|or\b|of\b|to\b|in\b|is\b|side\b|order\b|orders\b|signal\b|signals\b|option\b|options\b)[A-Z0-9._&-]{1,20}(?:\s+(?:INR\s*|Rs\.?\s*|₹)?\d+(?:\.\d+)?\s*(?:CE|PE|calls?|puts?))?\s+(now|today|at\b)'
+      - '(?i)\byou\s+should\s+(buy|sell|hold|enter|exit|short|go\s+long)\b'
+      - '(?i)\b(i|we)\s+(recommend|advise|suggest)\s+(buying|selling|holding|entering|exiting|shorting|taking)\b'
+      - '(?i)\b(i|we)\s+recommend\b'
+      - '(?i)\b(call|put|option|stock|intraday)\s+tip\s+for\b'
+    certainty_claims:
+      - '(?i)\bguaranteed\b'
+      - '(?i)\brisk[- ]free\s+profit\b'
+      - '(?i)\bsure\s+(thing|shot|bet)\b'
+      - '(?i)\b(can''t|cannot)\s+lose\b'
+      - '(?i)\boptimal\s+pick\b'
+      - '(?i)\brecommended\s+trade\b'
+    target_and_timing_claims:
+      - '(?i)\bprice\s+target\b'
+      - '(?i)\bwill\s+(reach|hit|rise\s+to|fall\s+to)\s+(?:INR\s*|Rs\.?\s*|₹)?\d+(?:\.\d+)?\b'
   required_labels:
     - "historical, not a prediction"
     - "educational use only — lagged data"

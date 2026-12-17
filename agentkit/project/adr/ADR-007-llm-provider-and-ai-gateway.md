@@ -54,7 +54,7 @@ informed: [Product Owner, QA Engineer]
 - **Model pinning:** Deployments pin explicit model versions (never unpinned floating aliases like `latest` in production) so behavior changes are deliberate and testable.
 - **Immutable audit log fields** (written for every AI call and Compliance verdict):
   - `audit_id`, `timestamp_utc`, `tenant_id` (org ID), `user_sub`, `correlation_id`
-  - `agent_name`, `market_code`, `compliance_profile_version`
+  - `agent_name`, `market_code`, `profile_version`
   - `provider` (e.g., `azure_openai`), `model_id`, `model_version`, `provider_request_id`
   - `prompt_template_id`, `prompt_version`, `prompt_hash`
   - `deterministic_input_ref` / SHA-256 hash (no raw unredacted secrets)

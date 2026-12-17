@@ -2,13 +2,17 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://options-copilot.local/schemas/market-profile.schema.json",
   "title": "Market Profile Configuration",
-  "description": "Declarative configuration for a single options market (ADR-001).",
+  "description": "Declarative configuration for a single options market (ADR-001, ADR-005).",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "market_code",
     "name",
+    "profile_version",
+    "effective_date",
     "enabled",
+    "go_live",
+    "regulatory_mode",
     "exercise_style",
     "settlement_type",
     "settlement_timing",
@@ -34,8 +38,30 @@
       "type": "string",
       "minLength": 1
     },
+    "profile_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "description": "Semantic version (MAJOR.MINOR.PATCH) recorded in the Compliance audit log."
+    },
+    "effective_date": {
+      "type": "string",
+      "format": "date",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+      "description": "ISO 8601 date (YYYY-MM-DD) when this profile version takes effect."
+    },
     "enabled": {
-      "type": "boolean"
+      "type": "boolean",
+      "description": "Whether this market is enabled in non-production/development or production runtime."
+    },
+    "go_live": {
+      "type": "boolean",
+      "description": "Whether this market is approved for live external user access. When true, enabled must be true and compliance_profile must contain zero TODO-legal markers."
+    },
+    "regulatory_mode": {
+      "type": "string",
+      "enum": ["education_only", "licensed_ra_ia"],
+      "default": "education_only",
+      "description": "Active regulatory posture. Controls whether education-mode constraints (e.g., data delay lag) apply."
     },
     "exercise_style": {
       "$ref": "#/$defs/exerciseStyleByClass"
@@ -155,6 +181,14 @@
           "type": "integer",
           "minimum": 0
         },
+        "applies_when_regulatory_mode": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["education_only", "licensed_ra_ia"]
+          },
+          "description": "Optional list of regulatory_mode values under which this delay policy is enforced (defaults to all modes if omitted)."
+        },
         "regulatory_basis": { "type": "string" },
         "notes": { "type": "string" }
       }
@@ -162,11 +196,12 @@
     "compliance_profile": {
       "type": "object",
       "additionalProperties": false,
+      "description": "Structured compliance rules enforced by the shared Compliance agent. Bare words like buy/sell/hold/tip alone must NOT be blocked; only directive/advice patterns, certainty claims, and target/timing claims are matched.",
       "required": [
         "jurisdiction",
         "legal_review_status",
         "disclaimer_text",
-        "banned_phrases",
+        "rules",
         "required_labels",
         "allowed_features"
       ],
@@ -177,10 +212,34 @@
           "enum": ["TODO-legal", "approved"]
         },
         "disclaimer_text": { "type": "string", "minLength": 1 },
-        "banned_phrases": {
-          "type": "array",
-          "minItems": 1,
-          "items": { "type": "string", "minLength": 1 }
+        "rules": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "recommendation_patterns",
+            "certainty_claims",
+            "target_and_timing_claims"
+          ],
+          "properties": {
+            "recommendation_patterns": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "string", "minLength": 1 },
+              "description": "Regex patterns matching directive + instrument or explicit recommendation phrasing."
+            },
+            "certainty_claims": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "string", "minLength": 1 },
+              "description": "Regex patterns matching guaranteed/risk-free/optimal-pick certainty claims."
+            },
+            "target_and_timing_claims": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "string", "minLength": 1 },
+              "description": "Regex patterns matching price-target or directional timing predictions."
+            }
+          }
         },
         "required_labels": {
           "type": "array",
@@ -262,7 +321,7 @@
     },
     "dividendMode": {
       "type": "string",
-      "enum": ["discrete", "continuous_yield", "none"]
+      "enum": ["discrete", "continuous_yield", "discrete_with_continuous_fallback", "none"]
     }
   }
 }

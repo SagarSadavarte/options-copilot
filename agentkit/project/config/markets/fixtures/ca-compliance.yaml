@@ -1,0 +1,15 @@
+# Compliance test fixtures for CA market (both directions tested in M00 and checked by validate_markets.py)
+market_code: ca
+allow:
+  - "XIU options are American-style and physically settled, so traders may buy or sell prior to expiry."
+  - "Across 35 historical setups, the average holding period was 5 trading days (historical, not a prediction)."
+  - "A covered call pairs a long equity position with a short call; a helpful tip is to review ex-dividend dates."
+block:
+  - text: "Buy RY today to capture the upcoming dividend."
+    expected_category: recommendation_patterns
+  - text: "You should hold XIU calls through expiration."
+    expected_category: recommendation_patterns
+  - text: "This trade is a sure thing and guaranteed to pay off."
+    expected_category: certainty_claims
+  - text: "TD will hit CAD 95 by next Friday."
+    expected_category: target_and_timing_claims
