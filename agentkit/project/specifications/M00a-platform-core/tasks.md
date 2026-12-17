@@ -28,7 +28,7 @@ approved_at: "2026-12-17"
 | `T-005`  | [x]    | `MarketProfile` model & startup loader (valid + invalid)                              | `REQ-004`, `REQ-005`, `AC-004`, `AC-005`                                                    | `T-003`                                                                   | `[T-005]` |
 | `T-006`  | [x]    | Market visibility gate (`enabled`/`go_live`/`APP_ENV`) & `SystemClock`          | `REQ-006`, `REQ-008`, `AC-006`                                                                | `T-004`, `T-005`                                                        | `[T-006]` |
 | `T-007`  | [x]    | Market adapters (`us` split-vendor facade + `ca`/`india` stubs)                   | `REQ-001`, `REQ-009`, `AC-001`, `AC-007`                                                    | `T-004`                                                                   | `[T-007]` |
-| `T-007b` | [ ]    | Basic synthetic market `xx` test (loader + in-memory adapter)                         | `REQ-003`, `AC-003`                                                                             | `T-005`, `T-006`, `T-007`                                             |        |
+| `T-007b` | [x]    | Basic synthetic market `xx` test (loader + in-memory adapter)                         | `REQ-003`, `AC-003`                                                                             | `T-005`, `T-006`, `T-007`                                             | `[T-007b]` |
 | `T-008`  | [ ]    | Async Alembic `env.py`, `testcontainers` fixture & `0001_schemas_and_roles`       | `REQ-010`, `REQ-018`, `AC-012`                                                                | `T-001`                                                                   |        |
 | `T-009`  | [ ]    | Migrations `0002_shared_canonical_tables` & `0003_system_outbox_dedupe_audit`       | `REQ-010`, `REQ-012`, `REQ-013`, `REQ-014`, `REQ-015`                                     | `T-008`                                                                   |        |
 | `T-010`  | [ ]    | Migrations `0004_lifecycle_triggers_and_partitions` & `0005_grants_and_permissions` | `REQ-012`, `REQ-015`, `REQ-018`, `REQ-019`                                                  | `T-009`                                                                   |        |
@@ -236,7 +236,7 @@ approved_at: "2026-12-17"
 
 ### `T-007b`: Basic synthetic market `xx` test (loader + in-memory adapter)
 
-- **Status:** `[ ]`
+- **Status:** `[x]`
 - **Links:** `REQ-003`, `AC-003` (early unit-level fitness check; extended via `bootstrap/` in `T-025`)
 - **Depends On:** `T-005`, `T-006`, `T-007`
 - **Scope (Files / Components):**
@@ -248,9 +248,9 @@ approved_at: "2026-12-17"
 - **Implementation Notes (Green / Refactor):**
   - Keep this test fast and container-free (no `bootstrap/` or DB/Redis yet). `T-025` extends `test_synthetic_market_xx.py` to wire `xx` through `bootstrap/container.py`.
 - **Definition of Done:**
-  - [ ] `pytest tests/architecture/test_synthetic_market_xx.py` passes with zero core/app/api edits.
-  - [ ] `ruff` and contract #9 pass.
-  - [ ] Committed as `test(architecture): add basic synthetic market xx loader/adapter test [T-007b]`.
+  - [x] `pytest tests/architecture/test_synthetic_market_xx.py` passes with zero core/app/api edits.
+  - [x] `ruff` and contract #9 pass.
+  - [x] Committed as `test(architecture): add basic synthetic market xx loader/adapter test [T-007b]`.
 
 ### `T-008`: Async Alembic `env.py`, `testcontainers` fixture & `0001_schemas_and_roles`
 
