@@ -2,7 +2,7 @@
 status: Draft # Draft | In Review | Approved (Human only)
 module: M00a-platform-core
 owner: Sagar Sadavarte
-version: 0.1.0
+version: 0.2.0
 requirements_version: 0.2.0
 approved_by: ""
 approved_at: ""
@@ -52,8 +52,8 @@ backend/
 │       │   ├── __init__.py
 │       │   ├── canonical/               # Immutable dataclasses & enums (zero vendor fields)
 │       │   │   ├── __init__.py
-│       │   │   ├── enums.py             # OptionType, ExerciseStyle, SettlementType, SettlementTiming, IvStatus, UnderlyingStatus
-│       │   │   └── models.py            # Underlying, OptionContract, ChainSnapshot, CorporateAction, CorporateEvent, Dividend, RiskFreeRatePoint, OutboxEvent, AuditEntry
+│       │   │   ├── enums.py             # OptionType, ExerciseStyle, SettlementType, SettlementTiming, IvStatus, UnderlyingStatus, EventStatus, DividendStatus
+│       │   │   └── models.py            # Underlying, UnderlyingBar, OptionContract, ChainSnapshot, CorporateAction, CorporateEvent, Dividend, RiskFreeRatePoint, OutboxEvent, AuditEntry
 │       │   ├── ports/                   # Typing Protocol interfaces (Section 4)
 │       │   │   ├── __init__.py
 │       │   │   ├── clock.py
@@ -91,8 +91,8 @@ backend/
 │       │   │   └── india/               # IndiaMarketDataAdapter (stub -> NotImplementedError; market_code="in")
 │       │   ├── persistence/
 │       │   │   ├── __init__.py
-│       │   │   ├── engine.py            # SQLAlchemy 2.x async/sync engine factory
-│       │   │   ├── uow.py               # SqlAlchemyUnitOfWork
+│       │   │   ├── engine.py            # Async SQLAlchemy 2.x + asyncpg engine factory (end-to-end async)
+│       │   │   ├── uow.py               # AsyncSqlAlchemyUnitOfWork
 │       │   │   ├── market_data_repo.py  # PostgresMarketDataRepository (DISTINCT ON as_of reads)
 │       │   │   ├── outbox_repo.py       # PostgresOutboxRepository (no RETURNING, SKIP LOCKED)
 │       │   │   ├── audit_repo.py        # PostgresAuditLogRepository (no RETURNING)
@@ -121,7 +121,7 @@ backend/
 
 ## 4. Port Signatures (`core/ports/`)
 
-All ports use `typing.Protocol` (no concrete infra imports). Every timestamp is timezone-aware UTC `datetime`.
+All I/O ports are **`async` end-to-end** (backed by `sqlalchemy[asyncio]` + `asyncpg` and `redis.asyncio`) and use `typing.Protocol` (no concrete infra imports). Every timestamp is timezone-aware UTC `datetime`. **Every historical read port accepts `cutoff: datetime` and returns canonical types**; live/latest chain access is split into an explicit `get_latest_chain()`.
 
 ```python
 # core/ports/clock.py
@@ -134,73 +134,78 @@ class Clock(Protocol):
 
 # core/ports/cache.py
 class CachePort(Protocol):
-    def get(self, key: str) -> bytes | None: ...
-    def set(self, key: str, value: bytes, ttl_seconds: int) -> None: ...
-    def delete(self, key: str) -> None: ...
-    def ping(self) -> bool: ...
+    async def get(self, key: str) -> bytes | None: ...
+    async def set(self, key: str, value: bytes, ttl_seconds: int) -> None: ...
+    async def delete(self, key: str) -> None: ...
+    async def ping(self) -> bool: ...
 
 class RateLimiterPort(Protocol):
-    def allow(self, key: str, limit: int, window_seconds: int) -> bool: ...
+    async def allow(self, key: str, limit: int, window_seconds: int) -> bool: ...
 
 # core/ports/market_data.py
 from collections.abc import Sequence
 from options_copilot.core.canonical.models import (
     ChainSnapshot, CorporateAction, CorporateEvent, Dividend,
-    OptionContract, RiskFreeRatePoint, Underlying,
+    OptionContract, RiskFreeRatePoint, Underlying, UnderlyingBar,
 )
 
 class MarketDataAdapter(Protocol):
     @property
     def market_code(self) -> str: ...
-    def get_chain(self, underlying_ticker: str, as_of_date: date | None = None) -> Sequence[ChainSnapshot]: ...
-    def get_history(self, underlying_ticker: str, as_of_date: date, cutoff: datetime) -> Sequence[ChainSnapshot]: ...
-    def get_underlying_history(self, underlying_ticker: str, start_date: date, end_date: date) -> Sequence[dict[str, object]]: ...
-    def get_calendar(self, start_date: date, end_date: date) -> Sequence[date]: ...
-    def get_risk_free_curve(self, as_of_date: date, cutoff: datetime) -> Sequence[RiskFreeRatePoint]: ...
-    def get_corporate_events(self, underlying_ticker: str, start_date: date, end_date: date, cutoff: datetime) -> Sequence[CorporateEvent]: ...
-    def get_corporate_actions(self, underlying_ticker: str, start_date: date, end_date: date, cutoff: datetime) -> Sequence[CorporateAction]: ...
+    # Explicit latest/live (delayed) chain — no cutoff
+    async def get_latest_chain(self, underlying_ticker: str) -> Sequence[ChainSnapshot]: ...
+    # Historical / point-in-time reads — every method requires cutoff and returns canonical types
+    async def get_history(self, underlying_ticker: str, as_of_date: date, cutoff: datetime) -> Sequence[ChainSnapshot]: ...
+    async def get_underlying_history(self, underlying_ticker: str, start_date: date, end_date: date, cutoff: datetime) -> Sequence[UnderlyingBar]: ...
+    async def get_calendar(self, start_date: date, end_date: date, cutoff: datetime) -> Sequence[date]: ...
+    async def get_risk_free_curve(self, as_of_date: date, cutoff: datetime) -> Sequence[RiskFreeRatePoint]: ...
+    async def get_corporate_events(self, underlying_ticker: str, start_date: date, end_date: date, cutoff: datetime) -> Sequence[CorporateEvent]: ...
+    async def get_corporate_actions(self, underlying_ticker: str, start_date: date, end_date: date, cutoff: datetime) -> Sequence[CorporateAction]: ...
+    async def get_dividends(self, underlying_ticker: str, start_date: date, end_date: date, cutoff: datetime) -> Sequence[Dividend]: ...
 
 # core/ports/persistence.py
 from uuid import UUID
 from options_copilot.core.canonical.models import AuditEntry, OutboxEvent
 
 class MarketDataRepository(Protocol):
-    def insert_underlying(self, underlying: Underlying) -> None: ...
-    def insert_contract(self, contract: OptionContract) -> None: ...
-    def append_chain_snapshots(self, snapshots: Sequence[ChainSnapshot]) -> None: ...
-    def get_chain_snapshots_as_of(self, market_code: str, as_of_date: date, cutoff: datetime) -> Sequence[ChainSnapshot]: ...
-    def ping(self) -> bool: ...
+    async def insert_underlying(self, underlying: Underlying) -> None: ...
+    async def insert_contract(self, contract: OptionContract) -> None: ...
+    async def append_chain_snapshots(self, snapshots: Sequence[ChainSnapshot]) -> None: ...
+    async def get_chain_snapshots_as_of(self, market_code: str, as_of_date: date, cutoff: datetime) -> Sequence[ChainSnapshot]: ...
+    async def get_corporate_events_as_of(self, underlying_id: UUID, start_date: date, end_date: date, cutoff: datetime) -> Sequence[CorporateEvent]: ...
+    async def get_dividends_as_of(self, underlying_id: UUID, start_date: date, end_date: date, cutoff: datetime) -> Sequence[Dividend]: ...
+    async def ping(self) -> bool: ...
 
 class OutboxRepository(Protocol):
     """INSERT-only for app_api/app_worker: uses client-generated event_id, NEVER SQL RETURNING."""
-    def add(self, event: OutboxEvent) -> UUID: ...
-    def claim_pending(self, now_utc: datetime, batch_size: int) -> Sequence[OutboxEvent]: ...
-    def mark_published(self, event_id: UUID, published_at_utc: datetime) -> None: ...
-    def mark_retry(self, event_id: UUID, attempts: int, next_attempt_at_utc: datetime, last_error: str) -> None: ...
-    def mark_dead_letter(self, event_id: UUID, attempts: int, last_error: str) -> None: ...
+    async def add(self, event: OutboxEvent) -> UUID: ...
+    async def claim_pending(self, now_utc: datetime, batch_size: int) -> Sequence[OutboxEvent]: ...
+    async def mark_published(self, event_id: UUID, published_at_utc: datetime) -> None: ...
+    async def mark_retry(self, event_id: UUID, attempts: int, next_attempt_at_utc: datetime, last_error: str) -> None: ...
+    async def mark_dead_letter(self, event_id: UUID, attempts: int, last_error: str) -> None: ...
 
 class AuditLogRepository(Protocol):
     """INSERT-only for app_api/app_worker/app_relay: uses client-generated audit_id, NEVER SQL RETURNING."""
-    def append(self, entry: AuditEntry) -> UUID: ...
+    async def append(self, entry: AuditEntry) -> UUID: ...
 
 class DedupeRepository(Protocol):
-    def try_record_processed(self, event_id: UUID, consumer_name: str, processed_at_utc: datetime) -> bool:
+    async def try_record_processed(self, event_id: UUID, consumer_name: str, processed_at_utc: datetime) -> bool:
         """Returns True if newly recorded; False if already processed (idempotent duplicate)."""
         ...
 
 class PartitionMaintainer(Protocol):
-    def ensure_future_partitions(self, ref_date: date, months_ahead: int = 3) -> list[str]: ...
-    def count_future_partitions(self, table_schema: str, table_name: str, ref_date: date) -> int: ...
+    async def ensure_future_partitions(self, ref_date: date, months_ahead: int = 3) -> list[str]: ...
+    async def count_future_partitions(self, table_schema: str, table_name: str, ref_date: date) -> int: ...
 
 class UnitOfWork(Protocol):
-    def __enter__(self) -> "UnitOfWork": ...
-    def __exit__(self, exc_type: object, exc: object, tb: object) -> None: ...
-    def commit(self) -> None: ...
-    def rollback(self) -> None: ...
+    async def __aenter__(self) -> "UnitOfWork": ...
+    async def __aexit__(self, exc_type: object, exc: object, tb: object) -> None: ...
+    async def commit(self) -> None: ...
+    async def rollback(self) -> None: ...
 
 # core/ports/messaging.py
 class EventPublisher(Protocol):
-    def publish(self, event: OutboxEvent) -> None: ...
+    async def publish(self, event: OutboxEvent) -> None: ...
 ```
 
 ## 5. Sequence Diagrams
@@ -435,7 +440,9 @@ components:
 
 ## 8. Alembic Migration Plan & Exact DDL
 
-All migrations run as `app_migrator` (never `app_api`). Roles are created `NOLOGIN NOBYPASSRLS` with **zero passwords in SQL** (login credentials / managed identities are bound by Terraform/Key Vault in `M00e`, or by testcontainers superuser in tests).
+All migrations run asynchronously via `async_engine_from_config` + `connection.run_sync(...)` (`asyncpg`) under `app_schema_owner` (`NOLOGIN`, entered by the CI migration login via membership). Runtime group roles (`app_api`, `app_worker`, `app_relay`) are created **`NOLOGIN INHERIT NOBYPASSRLS`** with **zero passwords in SQL**.
+
+> **Login membership (`M00e`):** In `M00e`, Terraform provisions per-workload login identities (Azure Managed Identities or Key Vault-backed `LOGIN INHERIT` roles: `svc_api_login`, `svc_worker_login`, `svc_relay_login`) and grants each membership in its corresponding group role (`GRANT app_api TO svc_api_login;`). Because both the group role and login role have `INHERIT`, application code connects directly as the login identity and **never** uses `SET ROLE`.
 
 ### Migration `0001_schemas_and_roles.py`
 ```sql
@@ -448,16 +455,27 @@ REVOKE ALL ON SCHEMA system FROM PUBLIC;
 
 DO $$
 BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_schema_owner') THEN
+    CREATE ROLE app_schema_owner NOLOGIN NOINHERIT NOBYPASSRLS;
+  END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_api') THEN
-    CREATE ROLE app_api NOLOGIN NOINHERIT NOBYPASSRLS;
+    CREATE ROLE app_api NOLOGIN INHERIT NOBYPASSRLS;
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_worker') THEN
-    CREATE ROLE app_worker NOLOGIN NOINHERIT NOBYPASSRLS;
+    CREATE ROLE app_worker NOLOGIN INHERIT NOBYPASSRLS;
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_relay') THEN
-    CREATE ROLE app_relay NOLOGIN NOINHERIT NOBYPASSRLS;
+    CREATE ROLE app_relay NOLOGIN INHERIT NOBYPASSRLS;
   END IF;
 END $$;
+
+ALTER SCHEMA shared OWNER TO app_schema_owner;
+ALTER SCHEMA system OWNER TO app_schema_owner;
+
+-- Relay session timeouts (publish_timeout < lock_timeout < idle_in_transaction_session_timeout)
+ALTER ROLE app_relay SET lock_timeout = '10s';
+ALTER ROLE app_relay SET statement_timeout = '10s';
+ALTER ROLE app_relay SET idle_in_transaction_session_timeout = '15s';
 ```
 
 ### Migration `0002_shared_canonical_tables.py`
@@ -574,24 +592,28 @@ CREATE TABLE shared.corporate_events (
   underlying_id      UUID NOT NULL REFERENCES shared.underlyings(underlying_id),
   market_code        TEXT NOT NULL,
   event_type         TEXT NOT NULL CHECK (event_type IN ('earnings', 'ex_dividend')),
-  event_date         DATE NOT NULL,
+  fiscal_period      TEXT NOT NULL,           -- e.g. '2026Q1'; stable key so event_date revisions never create duplicate keys
+  event_date         DATE NOT NULL,           -- revisable across append-only revisions
+  status             TEXT NOT NULL CHECK (status IN ('scheduled', 'confirmed', 'cancelled')),
   timing             TEXT NULL CHECK (timing IN ('BMO', 'AMC', 'INTRADAY', 'UNKNOWN')),
   details            JSONB NOT NULL DEFAULT '{}'::jsonb,
   known_at_ts_utc    TIMESTAMPTZ NOT NULL,
-  UNIQUE (underlying_id, event_type, event_date, known_at_ts_utc)
+  UNIQUE (underlying_id, event_type, fiscal_period, known_at_ts_utc)
 );
 
 CREATE TABLE shared.dividends (
   dividend_id        UUID PRIMARY KEY,
   underlying_id      UUID NOT NULL REFERENCES shared.underlyings(underlying_id),
   market_code        TEXT NOT NULL,
-  ex_date            DATE NOT NULL,
+  declaration_id     TEXT NOT NULL,           -- stable key without ex_date drift (vendor declaration ID or canonical '<type>:<period>')
+  ex_date            DATE NOT NULL,           -- revisable across append-only revisions
   dividend_type      TEXT NOT NULL CHECK (dividend_type IN ('regular', 'special')),
+  status             TEXT NOT NULL CHECK (status IN ('declared', 'cancelled')),
   pay_date           DATE NULL,
   amount             NUMERIC(14, 6) NOT NULL CHECK (amount >= 0),
   currency           CHAR(3) NOT NULL,
   known_at_ts_utc    TIMESTAMPTZ NOT NULL,
-  UNIQUE (underlying_id, ex_date, dividend_type, known_at_ts_utc)
+  UNIQUE (underlying_id, declaration_id, known_at_ts_utc)
 );
 
 CREATE TABLE shared.risk_free_curves (
@@ -673,15 +695,15 @@ CREATE INDEX idx_audit_log_feature_version
 ```
 
 ### Migration `0004_lifecycle_triggers_and_partitions.py`
-```sql
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
+*(PostgreSQL 16 includes `pg_catalog.gen_random_uuid()` natively — **`pgcrypto` is dropped**. All `SECURITY DEFINER` functions put `pg_catalog` **first** in `search_path` and are owned by the `NOLOGIN` role `app_schema_owner`.)*
 
+```sql
 -- 1. Underlying lifecycle trigger (rejects non-increasing known_at_ts_utc & records history)
 CREATE OR REPLACE FUNCTION shared.trg_underlyings_lifecycle()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = shared, pg_catalog
+SET search_path = pg_catalog, shared
 AS $$
 BEGIN
   IF NEW.known_at_ts_utc IS NULL OR NEW.known_at_ts_utc <= OLD.known_at_ts_utc THEN
@@ -697,7 +719,7 @@ BEGIN
     old_predecessor_id, new_predecessor_id,
     old_known_at_ts_utc, new_known_at_ts_utc
   ) VALUES (
-    gen_random_uuid(), OLD.underlying_id,
+    pg_catalog.gen_random_uuid(), OLD.underlying_id,
     OLD.status, NEW.status,
     OLD.effective_end_date, NEW.effective_end_date,
     OLD.predecessor_id, NEW.predecessor_id,
@@ -705,6 +727,8 @@ BEGIN
   );
   RETURN NEW;
 END $$;
+
+ALTER FUNCTION shared.trg_underlyings_lifecycle() OWNER TO app_schema_owner;
 
 CREATE TRIGGER underlyings_lifecycle_audit
   BEFORE UPDATE ON shared.underlyings
@@ -716,7 +740,7 @@ CREATE OR REPLACE FUNCTION shared.trg_option_contracts_lifecycle()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = shared, pg_catalog
+SET search_path = pg_catalog, shared
 AS $$
 BEGIN
   IF NEW.known_at_ts_utc IS NULL OR NEW.known_at_ts_utc <= OLD.known_at_ts_utc THEN
@@ -731,13 +755,15 @@ BEGIN
     old_is_standard, new_is_standard,
     old_known_at_ts_utc, new_known_at_ts_utc
   ) VALUES (
-    gen_random_uuid(), OLD.contract_id,
+    pg_catalog.gen_random_uuid(), OLD.contract_id,
     OLD.status, NEW.status,
     OLD.is_standard, NEW.is_standard,
     OLD.known_at_ts_utc, NEW.known_at_ts_utc
   );
   RETURN NEW;
 END $$;
+
+ALTER FUNCTION shared.trg_option_contracts_lifecycle() OWNER TO app_schema_owner;
 
 CREATE TRIGGER option_contracts_lifecycle_audit
   BEFORE UPDATE ON shared.option_contracts
@@ -749,7 +775,7 @@ CREATE OR REPLACE FUNCTION system.ensure_monthly_partitions(ref_date DATE, month
 RETURNS TEXT[]
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = system, shared, pg_catalog
+SET search_path = pg_catalog, system, shared
 AS $$
 DECLARE
   i INT;
@@ -833,9 +859,22 @@ GRANT SELECT, UPDATE ON system.outbox_events TO app_relay;
 -- system.processed_events: used by idempotent consumers
 GRANT SELECT, INSERT ON system.processed_events TO app_relay, app_worker;
 
--- Partition maintenance function callable by app_worker
+-- Partition maintenance function callable by app_worker (owned by NOLOGIN app_schema_owner)
+ALTER FUNCTION system.ensure_monthly_partitions(DATE, INT) OWNER TO app_schema_owner;
 REVOKE ALL ON FUNCTION system.ensure_monthly_partitions(DATE, INT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION system.ensure_monthly_partitions(DATE, INT) TO app_worker;
+
+-- Default privileges for future tables created by app_schema_owner
+ALTER DEFAULT PRIVILEGES FOR ROLE app_schema_owner IN SCHEMA shared
+  REVOKE ALL ON TABLES FROM PUBLIC;
+ALTER DEFAULT PRIVILEGES FOR ROLE app_schema_owner IN SCHEMA shared
+  GRANT SELECT ON TABLES TO app_api;
+ALTER DEFAULT PRIVILEGES FOR ROLE app_schema_owner IN SCHEMA shared
+  GRANT SELECT, INSERT ON TABLES TO app_worker;
+
+-- system schema stays default-deny; every new system table requires explicit GRANTs
+ALTER DEFAULT PRIVILEGES FOR ROLE app_schema_owner IN SCHEMA system
+  REVOKE ALL ON TABLES FROM PUBLIC;
 ```
 
 ## 9. Partition-Maintenance Job & Readiness Count
@@ -857,6 +896,11 @@ GRANT EXECUTE ON FUNCTION system.ensure_monthly_partitions(DATE, INT) TO app_wor
 ## 10. Outbox Relay Loop Specification
 
 - **Poll interval:** `1.0 s` when idle; immediate re-poll when a full `batch_size` (`50`) is returned.
+- **Timeouts (strictly ordered):**
+  - `publish_timeout_seconds = 5.0` (enforced via `asyncio.wait_for(publisher.publish(event), timeout=publish_timeout_seconds)`)
+  - `lock_timeout = 10s` (role default on `app_relay`)
+  - `idle_in_transaction_session_timeout = 15s` (role default on `app_relay`)
+  - **Invariant:** `publish_timeout < lock_timeout < idle_in_transaction_session_timeout`, validated at startup in `settings.py` so a stalled downstream publisher is cancelled and retried before Postgres terminates the transaction or holds a lock too long.
 - **Backoff formula** (after failure on attempt `k = attempts + 1`, where `k < max_attempts`):
   - `base_delay = 2.0` seconds, `max_delay = 300.0` seconds (5 minutes)
   - `raw_delay = min(base_delay * (2 ** (k - 1)), max_delay)` → `2s, 4s, 8s, 16s, ...`
@@ -868,13 +912,13 @@ GRANT EXECUTE ON FUNCTION system.ensure_monthly_partitions(DATE, INT) TO app_wor
   ```python
   # PostgresAuditLogRepository.append & PostgresOutboxRepository.add
   stmt = insert(table).values(audit_id=entry.audit_id, ...)  # NO .returning()
-  session.execute(stmt)
+  await session.execute(stmt)
   return entry.audit_id
   ```
 
 ## 11. Security
 
-- **Least-privilege DB roles:** `app_api`, `app_worker`, `app_relay` are `NOBYPASSRLS` and `NOINHERIT` with `NOLOGIN` in migrations (no hardcoded passwords). `SECURITY DEFINER` triggers/functions pin `SET search_path = shared, pg_catalog` to prevent search-path hijacking.
+- **Least-privilege DB roles:** `app_api`, `app_worker`, `app_relay` are `NOLOGIN INHERIT NOBYPASSRLS` group roles (no hardcoded passwords); `M00e` login identities join them as members and connect directly (no `SET ROLE`). `SECURITY DEFINER` triggers/functions are owned by `NOLOGIN` `app_schema_owner` and pin `SET search_path = pg_catalog, shared` (or `pg_catalog, system, shared`) with `pg_catalog` first to prevent search-path shadowing.
 - **No `RETURNING` / no `SELECT` on audit & outbox:** Even a SQL injection or bug in `app_api` cannot read other tenants' audit logs or outbox payloads.
 - **Anti-enumeration on markets:** `GET /api/v1/markets/{code}` returns an identical `404` JSON payload (`{"code": "MARKET_NOT_FOUND", "message": "Market not found."}`) for unknown, disabled (`enabled: false`), and non-live (`go_live: false` in `prod`) markets.
 - **Health endpoints:** Unauthenticated; emit only boolean check statuses (no stack traces, connection strings, or hostnames).
@@ -907,11 +951,11 @@ GRANT EXECUTE ON FUNCTION system.ensure_monthly_partitions(DATE, INT) TO app_wor
 | `AC-005` | Unit (neg) | `unit/test_market_profile_loader.py` | Fails startup on `market_code != filename`, `enabled=false + go_live=true`, `TODO-legal` with `go_live=true`, unapproved `legal_review_status`. |
 | `AC-006` | Integration | `integration/test_markets_api.py` | `GET /api/v1/markets` filtering and **identical `404`** for unknown, disabled, and non-live (`prod`) markets. |
 | `AC-007` | Unit | `unit/test_market_adapters.py` | `UsMarketDataAdapter` fixture maps to canonical models (no vendor keys); `CaMarketDataAdapter` & `IndiaMarketDataAdapter` raise `NotImplementedError`. |
-| `AC-008` | Integration | `integration/test_chain_snapshots_pit.py` | `DISTINCT ON` `as_of` read across 2 revisions with `cutoff` before rev1, between rev1/rev2, and after rev2. |
-| `AC-009` | Integration | `integration/test_pit_immutability_and_lifecycle.py` | `UPDATE`/`DELETE` denied (`42501`) on **all 5 PIT tables**; duplicate `(natural_key, known_at_ts_utc)` rejected (`23505`); lifecycle-only `UPDATE` succeeds on `underlyings`/`option_contracts` + writes `*_lifecycle_history`; immutable column or non-increasing `known_at_ts_utc` rejected. |
-| `AC-010` | Integration | `integration/test_outbox_atomicity.py` | Commit persists domain + outbox row; rollback removes both. |
-| `AC-011` | Integration | `integration/test_outbox_relay.py` | Concurrent `SKIP LOCKED` (no double-claim), exponential backoff, `DEAD_LETTER` + audit row at `max_attempts`, and **crash-between-publish-and-mark** redelivery deduplicated by `system.processed_events`. |
-| `AC-012` | Integration | `integration/test_insert_only_grants.py` | `audit_repo.append` and `outbox_repo.add` succeed as `app_api`/`app_worker` (and `audit_repo.append` as `app_relay`) **without `SELECT` / `RETURNING`**; `SELECT`/`UPDATE`/`DELETE` raise `42501`. |
+| `AC-008` | Integration | `integration/test_chain_snapshots_pit.py`, `integration/test_corporate_events_and_dividends_pit.py` | `DISTINCT ON` `as_of` read across 2 revisions with `cutoff` before rev1, between rev1/rev2, and after rev2; **earnings date moved after and before `cutoff`** (and `cancelled` status) on `corporate_events` and `dividends` revisions. |
+| `AC-009` | Integration | `integration/test_pit_immutability_and_lifecycle.py` | `UPDATE`/`DELETE` denied (`42501`) on **all 5 PIT tables**; duplicate `(natural_key, known_at_ts_utc)` rejected (`23505`); lifecycle-only `UPDATE` succeeds on `underlyings`/`option_contracts` + writes `*_lifecycle_history`; immutable column or non-increasing `known_at_ts_utc` rejected; **`app_worker` (and `app_api`) cannot `INSERT`/`UPDATE`/`DELETE` into `*_lifecycle_history` directly (`42501`)**. |
+| `AC-010` | Integration | `integration/test_outbox_atomicity.py` | Commit persists domain + outbox row; rollback removes both (async UoW). |
+| `AC-011` | Integration | `integration/test_outbox_relay.py` | Concurrent `SKIP LOCKED` (no double-claim), exponential backoff, `DEAD_LETTER` + audit row at `max_attempts`, `publish_timeout < lock_timeout` validation & timeout retry, and **crash-between-publish-and-mark** redelivery deduplicated by `system.processed_events`. |
+| `AC-012` | Integration | `integration/test_insert_only_grants.py`, `integration/test_member_login_grants.py` | Connects **directly as member `LOGIN INHERIT` roles** (NOT via `SET ROLE`) for `app_api`, `app_worker`, and `app_relay`; verifies `audit_repo.append` and `outbox_repo.add` succeed **without `SELECT` / `RETURNING`**, and `SELECT`/`UPDATE`/`DELETE` raise `42501`. |
 | `AC-013` | Integration + Unit | `integration/test_redis_cache.py`, `unit/test_rate_limiter_clock.py` | Real Redis **`PTTL`** in `(0, 30_000]` ms (**no `time.sleep`**); injected `Clock` tests TTL/window rollover; `allow()` enforces limit. |
 | `AC-014` | Contract + Integration | `contract/test_openapi_v1.py`, `integration/test_health_api.py` | OpenAPI v1 validation for `/health/live`, `/health/ready`, `/api/v1/markets`, `/api/v1/markets/{code}`; `ready` returns `503` on DB down, Redis down, `<2` future partitions, or 0 live markets in `prod`. |
 | `AC-015` | Integration | `integration/test_partition_maintenance.py` | `ensure_monthly_partitions` creates current + 3 months ahead (idempotent); month-boundary inserts (`2026-01-31T23:59:59Z` vs `2026-02-01T00:00:00Z`) route to `2026_01` and `2026_02` partitions. |
@@ -923,15 +967,15 @@ GRANT EXECUTE ON FUNCTION system.ensure_monthly_partitions(DATE, INT) TO app_wor
 | `fastapi` | `>=0.115,<1.0` | HTTP API & OpenAPI v1 | MIT | Core stack (`ADR-002`) |
 | `uvicorn[standard]` | `>=0.32,<1.0` | ASGI server | BSD-3-Clause | Standard FastAPI runtime |
 | `pydantic` / `pydantic-settings` | `>=2.9,<3.0` | DTOs & typed settings | MIT | Core stack (`ADR-002`) |
-| `sqlalchemy` | `>=2.0.35,<3.0` | Persistence & Core SQL | MIT | Core stack (`ADR-002`) |
-| `psycopg[binary]` | `>=3.2,<4.0` | PostgreSQL 16 driver | LGPL-3.0 | Modern Postgres driver for SQLAlchemy 2 |
+| `sqlalchemy[asyncio]` | `>=2.0.35,<3.0` | Async persistence & Core SQL | MIT | Core stack (`ADR-002`) |
+| `asyncpg` | `>=0.30,<1.0` | Async PostgreSQL 16 driver (end-to-end) | Apache-2.0 | Standard high-perf asyncpg driver (also used by async Alembic `env.py`) |
 | `alembic` | `>=1.14,<2.0` | Schema migrations | MIT | Standard SQLAlchemy migrations |
 | `redis` | `>=5.2,<6.0` | Redis cache & rate limiter | MIT | Core stack (`ADR-002`) |
 | `pyyaml` | `>=6.0,<7.0` | Market profile YAML parsing | MIT | Config loader |
 | `jsonschema` | `>=4.23,<5.0` | Draft 2020-12 schema validation | MIT | Config loader |
 | `opentelemetry-api` / `sdk` / `exporter-otlp` / `instrumentation-fastapi` / `instrumentation-sqlalchemy` / `instrumentation-redis` | `>=1.28,<2.0` | Traces, metrics, OTLP export | Apache-2.0 | `ADR-002` / `standard-observability.md` |
 | `structlog` | `>=24.4,<26.0` | Structured JSON logging + redaction | MIT / Apache-2.0 | `standard-observability.md` |
-| *(dev)* `pytest`, `pytest-cov`, `httpx`, `testcontainers[postgres,redis]`, `schemathesis`, `ruff`, `mypy`, `import-linter`, `types-PyYAML`, `types-jsonschema` | latest compatible minor | Testing, linting, typing, boundary enforcement | MIT / Apache-2.0 / BSD | `ADR-002` overrides |
+| *(dev)* `pytest`, `pytest-asyncio`, `pytest-cov`, `httpx`, `testcontainers[postgres,redis]`, `schemathesis`, `ruff`, `mypy`, `import-linter`, `types-PyYAML`, `types-jsonschema` | latest compatible minor | Async testing, linting, typing, boundary enforcement | MIT / Apache-2.0 / BSD | `ADR-002` overrides |
 
 ## 15. ADR Links
 
@@ -960,3 +1004,4 @@ GRANT EXECUTE ON FUNCTION system.ensure_monthly_partitions(DATE, INT) TO app_wor
 | Version | Date | Author | Summary |
 |---|---|---|---|
 | 0.1.0 | 2026-12-17 | Antigravity (draft for Sagar Sadavarte) | Initial `M00a-platform-core` design covering `requirements.md` v0.2.0 |
+| 0.2.0 | 2026-12-17 | Antigravity (draft for Sagar Sadavarte) | `NOLOGIN INHERIT NOBYPASSRLS` roles + `M00e` login membership + member-login test; async SQLAlchemy + `asyncpg` end-to-end; all historical ports take `cutoff` & return canonical types (`UnderlyingBar`) + explicit `get_latest_chain()`; drift-free keys & statuses on `corporate_events`/`dividends` + earnings-date moved PIT tests; drop `pgcrypto`, `pg_catalog` first in `SECURITY DEFINER` `search_path`, `NOLOGIN` `app_schema_owner`, direct history `INSERT`-denied test; `ALTER DEFAULT PRIVILEGES`; relay `publish_timeout < lock_timeout` + `idle_in_transaction_session_timeout` |

@@ -15,7 +15,7 @@ First of five sequential platform spec units (`M00a → M00b → M00c → M00d �
 | Artifact | Path | Status | Version | Approved By | Approved At |
 |---|---|---|---|---|---|
 | Requirements | [`requirements.md`](./requirements.md) | Approved | 0.2.0 | Sagar Sadavarte | 2026-12-17 |
-| Design | [`design.md`](./design.md) | Draft | 0.1.0 | — | — |
+| Design | [`design.md`](./design.md) | Draft | 0.2.0 | — | — |
 | Tasks | `tasks.md` | — | — | — | — |
 | Verification Report | `verification-report.md` | — | — | — | — |
 
