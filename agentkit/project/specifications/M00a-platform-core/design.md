@@ -1,11 +1,11 @@
 ---
-status: Draft # Draft | In Review | Approved (Human only)
+status: Approved # Draft | In Review | Approved (Human only)
 module: M00a-platform-core
 owner: Sagar Sadavarte
 version: 0.3.0
 requirements_version: 0.2.0
-approved_by: ""
-approved_at: ""
+approved_by: "Sagar Sadavarte"
+approved_at: "2026-12-17"
 ---
 # Design: `M00a-platform-core`
 
