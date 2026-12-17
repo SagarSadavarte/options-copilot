@@ -104,3 +104,194 @@ def test_env_fails_when_revision_ge_0001_and_schema_owner_missing() -> None:
         asyncio.run(_seed_clean())
         with pytest.raises(RuntimeError, match="app_schema_owner"):
             run_alembic(clean_url, "upgrade", "head")
+
+
+EXPECTED_SHARED_TABLES = frozenset(
+    {
+        "underlyings",
+        "underlyings_lifecycle_history",
+        "option_contracts",
+        "option_contracts_lifecycle_history",
+        "chain_snapshots",
+        "corporate_actions",
+        "corporate_events",
+        "dividends",
+        "risk_free_curves",
+    }
+)
+EXPECTED_PIT_TABLES = frozenset(
+    {
+        "chain_snapshots",
+        "corporate_actions",
+        "corporate_events",
+        "dividends",
+        "risk_free_curves",
+    }
+)
+EXPECTED_SYSTEM_TABLES = frozenset({"outbox_events", "processed_events", "audit_log"})
+EXPECTED_INDEXES = frozenset(
+    {
+        "idx_chain_snapshots_mkt_und_date",
+        "idx_chain_snapshots_contract_date_known",
+        "idx_outbox_pending_poll",
+        "idx_audit_log_feature_version",
+    }
+)
+
+
+def test_0002_and_0003_tables_partitions_keys_indexes_and_ownership(
+    postgres_admin_url: str,
+) -> None:
+    """T-009: Upgrade to 0003 verifies all 9 shared + 3 system tables, ownership, and indexes."""
+    run_alembic(postgres_admin_url, "upgrade", "0003")
+    # Re-running completed migration must be a safe no-op.
+    run_alembic(postgres_admin_url, "upgrade", "0003")
+
+    async def _verify() -> None:
+        engine = create_async_engine(postgres_admin_url)
+        try:
+            async with engine.connect() as conn:
+                rows = (
+                    await conn.execute(
+                        text(
+                            "SELECT n.nspname, c.relname, c.relkind::text, "
+                            "pg_get_userbyid(c.relowner) AS owner "
+                            "FROM pg_class c "
+                            "JOIN pg_namespace n ON n.oid = c.relnamespace "
+                            "WHERE n.nspname IN ('shared', 'system') "
+                            "AND c.relkind IN ('r', 'p')"
+                        )
+                    )
+                ).all()
+
+                shared = {r.relname: (r.relkind, r.owner) for r in rows if r.nspname == "shared"}
+                system = {r.relname: (r.relkind, r.owner) for r in rows if r.nspname == "system"}
+
+                assert set(shared) == EXPECTED_SHARED_TABLES
+                assert set(system) == EXPECTED_SYSTEM_TABLES
+
+                # Every table created by 0002 and 0003 must be owned by app_schema_owner.
+                for name, (_kind, owner) in {**shared, **system}.items():
+                    assert owner == "app_schema_owner", f"{name} owned by {owner}"
+
+                # Partitioned parents (relkind = 'p').
+                assert shared["chain_snapshots"][0] == "p"
+                assert system["audit_log"][0] == "p"
+
+                # All 5 PIT tables have non-null TIMESTAMPTZ known_at_ts_utc.
+                for pit in EXPECTED_PIT_TABLES:
+                    col = (
+                        await conn.execute(
+                            text(
+                                "SELECT data_type, is_nullable "
+                                "FROM information_schema.columns "
+                                "WHERE table_schema = 'shared' "
+                                "AND table_name = :t AND column_name = 'known_at_ts_utc'"
+                            ),
+                            {"t": pit},
+                        )
+                    ).one()
+                    assert col.data_type == "timestamp with time zone"
+                    assert col.is_nullable == "NO"
+
+                # Drift-free natural keys on corporate_events and dividends.
+                ce_fp = await conn.scalar(
+                    text(
+                        "SELECT is_nullable FROM information_schema.columns "
+                        "WHERE table_schema = 'shared' AND table_name = 'corporate_events' "
+                        "AND column_name = 'fiscal_period'"
+                    )
+                )
+                assert ce_fp == "NO"
+                div_decl = await conn.scalar(
+                    text(
+                        "SELECT is_nullable FROM information_schema.columns "
+                        "WHERE table_schema = 'shared' AND table_name = 'dividends' "
+                        "AND column_name = 'declaration_id'"
+                    )
+                )
+                assert div_decl == "NO"
+
+                # Required indexes exist and are owned by app_schema_owner.
+                idx_rows = (
+                    await conn.execute(
+                        text(
+                            "SELECT c.relname, pg_get_userbyid(c.relowner) AS owner "
+                            "FROM pg_class c "
+                            "JOIN pg_namespace n ON n.oid = c.relnamespace "
+                            "WHERE n.nspname IN ('shared', 'system') "
+                            "AND c.relkind IN ('i', 'I')"
+                        )
+                    )
+                ).all()
+                idx_map = {r.relname: r.owner for r in idx_rows}
+                assert EXPECTED_INDEXES.issubset(idx_map)
+                for idx_name in EXPECTED_INDEXES:
+                    assert idx_map[idx_name] == "app_schema_owner"
+
+                # Verify partial index predicate on idx_outbox_pending_poll.
+                idx_def = await conn.scalar(
+                    text(
+                        "SELECT indexdef FROM pg_indexes "
+                        "WHERE schemaname = 'system' AND indexname = 'idx_outbox_pending_poll'"
+                    )
+                )
+                assert idx_def is not None and "PENDING" in idx_def
+        finally:
+            await engine.dispose()
+
+    asyncio.run(_verify())
+
+
+def test_failed_migration_0003_rolls_back_atomically(
+    postgres_admin_url: str,
+    postgres_container: PostgresContainer,
+) -> None:
+    """T-009: A failure mid-migration in 0003 rolls back earlier tables in 0003."""
+    from uuid import uuid4
+
+    db_name = f"scratch_rb_{uuid4().hex[:8]}"
+
+    async def _create_db() -> None:
+        engine = create_async_engine(postgres_admin_url, isolation_level="AUTOCOMMIT")
+        try:
+            async with engine.connect() as conn:
+                await conn.execute(text(f'CREATE DATABASE "{db_name}"'))
+        finally:
+            await engine.dispose()
+
+    asyncio.run(_create_db())
+    scratch_url = to_asyncpg_url(postgres_container.get_connection_url()).rsplit("/", 1)[0]
+    scratch_url = f"{scratch_url}/{db_name}"
+
+    # Upgrade to 0002, then plant a conflicting system.audit_log table so 0003 fails after
+    # creating system.outbox_events and system.processed_events.
+    run_alembic(scratch_url, "upgrade", "0002")
+
+    async def _plant_conflict() -> None:
+        engine = create_async_engine(scratch_url)
+        try:
+            async with engine.begin() as conn:
+                await conn.execute(text("CREATE TABLE system.audit_log (id INT)"))
+        finally:
+            await engine.dispose()
+
+    asyncio.run(_plant_conflict())
+
+    with pytest.raises(Exception):  # noqa: B017
+        run_alembic(scratch_url, "upgrade", "0003")
+
+    async def _verify_rolled_back() -> None:
+        engine = create_async_engine(scratch_url)
+        try:
+            async with engine.connect() as conn:
+                outbox = await conn.scalar(text("SELECT to_regclass('system.outbox_events')"))
+                dedupe = await conn.scalar(text("SELECT to_regclass('system.processed_events')"))
+                rev = await conn.scalar(text("SELECT version_num FROM public.alembic_version"))
+                assert outbox is None, "system.outbox_events was not rolled back"
+                assert dedupe is None, "system.processed_events was not rolled back"
+                assert rev == "0002"
+        finally:
+            await engine.dispose()
+
+    asyncio.run(_verify_rolled_back())

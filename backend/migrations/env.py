@@ -55,16 +55,16 @@ def _is_revision_ge_0001(revisions: list[str]) -> bool:
 
 
 def _ensure_schema_owner_role(connection: Connection) -> None:
-    """Switch to app_schema_owner when present; fail loudly if revision >= 0001 and role missing."""
+    """Switch to app_schema_owner once revision >= 0001; fail loudly if the role is missing."""
     revisions = _current_revisions(connection)
-    owner_exists = _role_exists(connection, _SCHEMA_OWNER_ROLE)
-    if _is_revision_ge_0001(revisions) and not owner_exists:
+    if not _is_revision_ge_0001(revisions):
+        return
+    if not _role_exists(connection, _SCHEMA_OWNER_ROLE):
         raise RuntimeError(
             f"Alembic revision is >= 0001 ({revisions}) but role '{_SCHEMA_OWNER_ROLE}' "
             "does not exist."
         )
-    if owner_exists:
-        connection.execute(text(f"SET ROLE {_SCHEMA_OWNER_ROLE}"))
+    connection.execute(text(f"SET ROLE {_SCHEMA_OWNER_ROLE}"))
 
 
 def _on_version_apply(

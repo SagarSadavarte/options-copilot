@@ -30,7 +30,7 @@ approved_at: "2026-12-17"
 | `T-007`  | [x]    | Market adapters (`us` split-vendor facade + `ca`/`india` stubs)                   | `REQ-001`, `REQ-009`, `AC-001`, `AC-007`                                                    | `T-004`                                                                   | `[T-007]` |
 | `T-007b` | [x]    | Basic synthetic market `xx` test (loader + in-memory adapter)                         | `REQ-003`, `AC-003`                                                                             | `T-005`, `T-006`, `T-007`                                             | `[T-007b]` |
 | `T-008`  | [x]    | Async Alembic `env.py`, `testcontainers` fixture & `0001_schemas_and_roles`       | `REQ-010`, `REQ-018`, `AC-012`                                                                | `T-001`                                                                   | `[T-008]` |
-| `T-009`  | [ ]    | Migrations `0002_shared_canonical_tables` & `0003_system_outbox_dedupe_audit`       | `REQ-010`, `REQ-012`, `REQ-013`, `REQ-014`, `REQ-015`                                     | `T-008`                                                                   |        |
+| `T-009`  | [x]    | Migrations `0002_shared_canonical_tables` & `0003_system_outbox_dedupe_audit`       | `REQ-010`, `REQ-012`, `REQ-013`, `REQ-014`, `REQ-015`                                     | `T-008`                                                                   | `[T-009]` |
 | `T-010`  | [ ]    | Migrations `0004_lifecycle_triggers_and_partitions` & `0005_grants_and_permissions` | `REQ-012`, `REQ-015`, `REQ-018`, `REQ-019`                                                  | `T-009`                                                                   |        |
 | `T-011`  | [ ]    | Member-login grants, ownership & `ALTER DEFAULT PRIVILEGES` tests                     | `REQ-018`, `AC-012`                                                                             | `T-010`                                                                   |        |
 | `T-012`  | [ ]    | PIT immutability, unique keys & lifecycle trigger tests                                 | `REQ-010`, `REQ-012`, `AC-009`                                                                | `T-010`                                                                   |        |
@@ -279,7 +279,7 @@ approved_at: "2026-12-17"
 
 ### `T-009`: Migrations `0002_shared_canonical_tables` & `0003_system_outbox_dedupe_audit`
 
-- **Status:** `[ ]`
+- **Status:** `[x]`
 - **Links:** `REQ-010`, `REQ-012`, `REQ-013`, `REQ-014`, `REQ-015`
 - **Depends On:** `T-008`
 - **Scope (Files / Components):**
@@ -293,10 +293,10 @@ approved_at: "2026-12-17"
   - Match exact DDL in `design.md` §8 (`0002` and `0003`), including clean `downgrade()` paths.
   - Ensure `migrations/env.py` executes `SET ROLE app_schema_owner` before `0002` runs (grant `app_schema_owner` membership to the migrator role in `0001` or `conftest` as needed — verify without widening `app_api`/`app_worker`/`app_relay`).
 - **Definition of Done:**
-  - [ ] Failing test written first and verified red.
-  - [ ] `pytest tests/integration/test_migrations.py` passes (including `upgrade` → verify).
-  - [ ] `ruff` clean.
-  - [ ] Committed as `feat(db): add 0002 shared canonical and 0003 system tables migrations [T-009]`.
+  - [x] Failing test written first and verified red.
+  - [x] `pytest tests/integration/test_migrations.py` passes (including `upgrade` → verify).
+  - [x] `ruff` clean.
+  - [x] Committed as `feat(db): add 0002 shared canonical and 0003 system tables migrations [T-009]`.
 
 ### `T-010`: Migrations `0004_lifecycle_triggers_and_partitions` & `0005_grants_and_permissions`
 
