@@ -34,15 +34,15 @@ stack:
   build: uv / npm
 
 commands:
-  # TODO: Confirm exact build/test/lint commands once backend/ and frontend/ are initialized in M00/M01.
+  # Backend commands configured in M00a (T-001). Frontend commands will be appended in M00e.
   validate: ".\\agentkit\\core\\scripts\\validate.ps1; if ($LASTEXITCODE -eq 0) { python .\\agentkit\\project\\scripts\\validate_markets.py }"
-  build: "TODO: set build command (e.g. uv sync --frozen && npm --prefix frontend run build)"
-  test: "TODO: set unit test command (e.g. uv run pytest && npm --prefix frontend test)"
-  integration_test: "TODO: set integration test command"
-  lint: "TODO: set lint command (e.g. uv run ruff check && npm --prefix frontend run lint)"
-  format: "TODO: set format command (e.g. uv run ruff format && npm --prefix frontend run format)"
-  format_check: "TODO: set format check command"
-  run: "TODO: set local run command"
+  build: "uv --directory backend sync --frozen"
+  test: "uv --directory backend run pytest tests/unit tests/architecture"
+  integration_test: "uv --directory backend run pytest tests/integration tests/contract"
+  lint: "uv --directory backend run lint-imports; if ($LASTEXITCODE -eq 0) { uv --directory backend run ruff check }; if ($LASTEXITCODE -eq 0) { uv --directory backend run mypy --strict src/options_copilot/core }"
+  format: "uv --directory backend run ruff format"
+  format_check: "uv --directory backend run ruff format --check"
+  run: "uv --directory backend run uvicorn options_copilot.bootstrap.api_app:create_app --factory --reload"
 
 standards:
   enabled:
