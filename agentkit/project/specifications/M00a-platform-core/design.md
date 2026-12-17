@@ -1,11 +1,11 @@
 ---
-status: Approved # Draft | In Review | Approved (Human only)
+status: In Review # Draft | In Review | Approved (Human only)
 module: M00a-platform-core
 owner: Sagar Sadavarte
-version: 0.3.0
-requirements_version: 0.2.0
-approved_by: "Sagar Sadavarte"
-approved_at: "2026-12-17"
+version: 0.3.1
+requirements_version: 0.2.1
+approved_by: ""
+approved_at: ""
 ---
 # Design: `M00a-platform-core`
 
@@ -27,6 +27,10 @@ approved_at: "2026-12-17"
 ## 3. Package & Module Structure
 
 ```text
+.github/
+└── workflows/
+    └── backend-ci.yml                   # Minimal CI: lint-imports, ruff, mypy, pytest (testcontainers); full CI in M00e
+
 backend/
 ├── pyproject.toml                       # uv deps, ruff, mypy, pytest, [tool.importlinter] contracts 1–8
 ├── alembic.ini
@@ -966,6 +970,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE app_schema_owner IN SCHEMA system
 | `AC-013` | Integration + Unit | `integration/test_redis_cache.py`, `unit/test_rate_limiter_clock.py` | Real Redis **`PTTL`** in `(0, 30_000]` ms (**no `time.sleep`**); injected `Clock` tests TTL/window rollover; `allow()` enforces limit. |
 | `AC-014` | Contract + Integration | `contract/test_openapi_v1.py`, `integration/test_health_api.py` | OpenAPI v1 validation for `/health/live`, `/health/ready`, `/api/v1/markets`, `/api/v1/markets/{code}`; `ready` returns `503` on DB down, Redis down, `<2` future partitions, or 0 live markets in `prod`. |
 | `AC-015` | Integration | `integration/test_partition_maintenance.py` | `ensure_monthly_partitions` creates current + 3 months ahead (idempotent); month-boundary inserts (`2026-01-31T23:59:59Z` vs `2026-02-01T00:00:00Z`) route to `2026_01` and `2026_02` partitions. |
+| `AC-016` | CI Workflow | `.github/workflows/backend-ci.yml` | Runs `lint-imports`, `ruff` (check + format check), `mypy` (`--strict` on `core/`), and `pytest` with `testcontainers` on pushes/PRs touching `backend/` or `contracts/`. |
 
 ## 14. Dependencies Added (`CR-DEP-001`)
 
@@ -1013,3 +1018,4 @@ ALTER DEFAULT PRIVILEGES FOR ROLE app_schema_owner IN SCHEMA system
 | 0.1.0 | 2026-12-17 | Antigravity (draft for Sagar Sadavarte) | Initial `M00a-platform-core` design covering `requirements.md` v0.2.0 |
 | 0.2.0 | 2026-12-17 | Antigravity (draft for Sagar Sadavarte) | `NOLOGIN INHERIT NOBYPASSRLS` roles + `M00e` login membership + member-login test; async SQLAlchemy + `asyncpg` end-to-end; all historical ports take `cutoff` & return canonical types (`UnderlyingBar`) + explicit `get_latest_chain()`; drift-free keys & statuses on `corporate_events`/`dividends` + earnings-date moved PIT tests; drop `pgcrypto`, `pg_catalog` first in `SECURITY DEFINER` `search_path`, `NOLOGIN` `app_schema_owner`, direct history `INSERT`-denied test; `ALTER DEFAULT PRIVILEGES`; relay `publish_timeout < lock_timeout` + `idle_in_transaction_session_timeout` |
 | 0.3.0 | 2026-12-17 | Antigravity (draft for Sagar Sadavarte) | Relay sets `SET LOCAL` timeouts in every claim tx (noting `ALTER ROLE` on `NOLOGIN` group role is docs-only; `M00e` sets on `svc_relay_login`) + `SHOW lock_timeout = 10s` member-login test; Alembic `env.py` runs `SET ROLE app_schema_owner` + ownership & default-privileges tests |
+| 0.3.1 | 2026-12-17 | Antigravity (amendment for Sagar Sadavarte) | Set `requirements_version: 0.2.1`, added `.github/workflows/backend-ci.yml` to §3 and `AC-016` to §13; set `status: In Review` |
