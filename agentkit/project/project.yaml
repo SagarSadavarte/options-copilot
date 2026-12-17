@@ -96,5 +96,9 @@ locked_paths:
   - agentkit/project/BASELINE.md
 
 modules:
-  - { id: M00, name: Platform Core & Compliance Plumbing, path: specifications/M00-platform, status: "Not Started" } # Market profile loader, canonical model, adapter port + US adapter, pricing/Greeks/IV engine, Compliance agent, orchestration plumbing
+  - { id: M00a, name: Platform Core, path: specifications/M00a-platform-core, status: "Draft" } # Skeleton, import-linter, market loader, canonical model, adapters, shared.*/system.*, base DB roles, outbox/relay, audit log, Redis, OTel, health/markets API
+  - { id: M00b, name: Identity & Tenancy, path: specifications/M00b-identity-tenancy, status: "Not Started" } # Entra External ID, org tenancy, tenant-resolution rule, RBAC/entitlements, RLS + pre-tenant user_sub policy
+  - { id: M00c, name: Pricing & IV Engine, path: specifications/M00c-pricing, status: "Not Started" } # py_vollib (European) + QuantLib (American), dividends, risk-free curve, IV solve, benchmark
+  - { id: M00d, name: AI Gateway & Compliance, path: specifications/M00d-ai-compliance, status: "Not Started" } # LLMProvider, Azure OpenAI, 3-layer Compliance guardrail, Compliance agent, held-out gate
+  - { id: M00e, name: Infra, CI & Shell, path: specifications/M00e-infra-ci-shell, status: "Not Started" } # Terraform, GitHub Actions CI, SonarQube, Angular Dashboard Shell
   - { id: M01, name: Historical Similarity Engine, path: specifications/M01-historical-similarity, status: "Not Started" }
