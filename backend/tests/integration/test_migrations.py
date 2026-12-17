@@ -295,3 +295,135 @@ def test_failed_migration_0003_rolls_back_atomically(
             await engine.dispose()
 
     asyncio.run(_verify_rolled_back())
+
+
+def test_0004_and_0005_triggers_functions_partitions_and_grants(
+    postgres_admin_url: str,
+) -> None:
+    """T-010: Upgrade head verifies triggers, SECURITY DEFINER functions, partitions, and grants."""
+    run_alembic(postgres_admin_url, "upgrade", "head")
+
+    async def _verify() -> None:
+        engine = create_async_engine(postgres_admin_url)
+        try:
+            async with engine.connect() as conn:
+                rev = await conn.scalar(text("SELECT version_num FROM public.alembic_version"))
+                assert rev == "0005"
+
+                # 1. pgcrypto must NOT be installed.
+                has_pgcrypto = await conn.scalar(
+                    text("SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pgcrypto')")
+                )
+                assert has_pgcrypto is False
+
+                # 2. Triggers exist on underlyings and option_contracts.
+                triggers = set(
+                    (
+                        await conn.execute(
+                            text(
+                                "SELECT tgname FROM pg_trigger "
+                                "WHERE NOT tgisinternal "
+                                "AND tgname IN ("
+                                "'underlyings_lifecycle_audit', 'option_contracts_lifecycle_audit'"
+                                ")"
+                            )
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
+                assert triggers == {
+                    "underlyings_lifecycle_audit",
+                    "option_contracts_lifecycle_audit",
+                }
+
+                # 3. SECURITY DEFINER functions owned by app_schema_owner with pg_catalog first.
+                fn_rows = (
+                    await conn.execute(
+                        text(
+                            "SELECT n.nspname || '.' || p.proname AS fqname, "
+                            "p.prosecdef, pg_get_userbyid(p.proowner) AS owner, p.proconfig "
+                            "FROM pg_proc p "
+                            "JOIN pg_namespace n ON n.oid = p.pronamespace "
+                            "WHERE (n.nspname = 'shared' AND p.proname IN ("
+                            "'trg_underlyings_lifecycle', 'trg_option_contracts_lifecycle'"
+                            ")) OR (n.nspname = 'system' "
+                            "AND p.proname = 'ensure_monthly_partitions')"
+                        )
+                    )
+                ).all()
+                fn_map = {r.fqname: (r.prosecdef, r.owner, r.proconfig or []) for r in fn_rows}
+                expected_fns = {
+                    "shared.trg_underlyings_lifecycle",
+                    "shared.trg_option_contracts_lifecycle",
+                    "system.ensure_monthly_partitions",
+                }
+                assert set(fn_map) == expected_fns
+                for fqname, (is_secdef, owner, cfg) in fn_map.items():
+                    assert is_secdef is True, f"{fqname} is not SECURITY DEFINER"
+                    assert owner == "app_schema_owner", f"{fqname} owned by {owner}"
+                    sp = [c for c in cfg if c.startswith("search_path=")]
+                    assert sp and sp[0].startswith("search_path=pg_catalog,"), (
+                        f"{fqname} missing pg_catalog-first search_path: {cfg}"
+                    )
+
+                # 4. Initial partitions (current + 3 months ahead = 4) and ownership.
+                for parent in ("shared.chain_snapshots", "system.audit_log"):
+                    parts = (
+                        await conn.execute(
+                            text(
+                                "SELECT c.relname, pg_get_userbyid(c.relowner) AS owner, "
+                                "pg_get_expr(c.relpartbound, c.oid) AS bound "
+                                "FROM pg_inherits i "
+                                "JOIN pg_class c ON c.oid = i.inhrelid "
+                                "WHERE i.inhparent = CAST(:parent AS regclass) "
+                                "ORDER BY c.relname"
+                            ),
+                            {"parent": parent},
+                        )
+                    ).all()
+                    assert len(parts) == 4, f"Expected 4 initial partitions for {parent}: {parts}"
+                    for p in parts:
+                        assert p.owner == "app_schema_owner"
+                        assert "FOR VALUES FROM" in p.bound
+
+                # 5. Re-calling ensure_monthly_partitions(CURRENT_DATE, 3) is idempotent.
+                created_again = await conn.scalar(
+                    text("SELECT system.ensure_monthly_partitions(CURRENT_DATE, 3)")
+                )
+                assert created_again == []
+
+                # 6. No PUBLIC EXECUTE on ensure_monthly_partitions; only app_worker has EXECUTE.
+                fn_sig = "system.ensure_monthly_partitions(date, integer)"
+                assert (
+                    await conn.scalar(
+                        text("SELECT has_function_privilege('public', :fn, 'EXECUTE')"),
+                        {"fn": fn_sig},
+                    )
+                    is False
+                )
+                assert (
+                    await conn.scalar(
+                        text("SELECT has_function_privilege('app_api', :fn, 'EXECUTE')"),
+                        {"fn": fn_sig},
+                    )
+                    is False
+                )
+                assert (
+                    await conn.scalar(
+                        text("SELECT has_function_privilege('app_relay', :fn, 'EXECUTE')"),
+                        {"fn": fn_sig},
+                    )
+                    is False
+                )
+                assert (
+                    await conn.scalar(
+                        text("SELECT has_function_privilege('app_worker', :fn, 'EXECUTE')"),
+                        {"fn": fn_sig},
+                    )
+                    is True
+                )
+        finally:
+            await engine.dispose()
+
+    asyncio.run(_verify())

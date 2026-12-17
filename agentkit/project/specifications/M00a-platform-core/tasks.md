@@ -31,7 +31,7 @@ approved_at: "2026-12-17"
 | `T-007b` | [x]    | Basic synthetic market `xx` test (loader + in-memory adapter)                         | `REQ-003`, `AC-003`                                                                             | `T-005`, `T-006`, `T-007`                                             | `[T-007b]` |
 | `T-008`  | [x]    | Async Alembic `env.py`, `testcontainers` fixture & `0001_schemas_and_roles`       | `REQ-010`, `REQ-018`, `AC-012`                                                                | `T-001`                                                                   | `[T-008]` |
 | `T-009`  | [x]    | Migrations `0002_shared_canonical_tables` & `0003_system_outbox_dedupe_audit`       | `REQ-010`, `REQ-012`, `REQ-013`, `REQ-014`, `REQ-015`                                     | `T-008`                                                                   | `[T-009]` |
-| `T-010`  | [ ]    | Migrations `0004_lifecycle_triggers_and_partitions` & `0005_grants_and_permissions` | `REQ-012`, `REQ-015`, `REQ-018`, `REQ-019`                                                  | `T-009`                                                                   |        |
+| `T-010`  | [x]    | Migrations `0004_lifecycle_triggers_and_partitions` & `0005_grants_and_permissions` | `REQ-012`, `REQ-015`, `REQ-018`, `REQ-019`                                                  | `T-009`                                                                   | `[T-010]` |
 | `T-011`  | [ ]    | Member-login grants, ownership & `ALTER DEFAULT PRIVILEGES` tests                     | `REQ-018`, `AC-012`                                                                             | `T-010`                                                                   |        |
 | `T-012`  | [ ]    | PIT immutability, unique keys & lifecycle trigger tests                                 | `REQ-010`, `REQ-012`, `AC-009`                                                                | `T-010`                                                                   |        |
 | `T-013`  | [ ]    | Async SQLAlchemy engine, UoW & `PostgresMarketDataRepository` (`DISTINCT ON`)       | `REQ-010`, `REQ-011`, `AC-008`                                                                | `T-004`, `T-010`                                                        |        |
@@ -300,7 +300,7 @@ approved_at: "2026-12-17"
 
 ### `T-010`: Migrations `0004_lifecycle_triggers_and_partitions` & `0005_grants_and_permissions`
 
-- **Status:** `[ ]`
+- **Status:** `[x]`
 - **Links:** `REQ-012`, `REQ-015`, `REQ-018`, `REQ-019`
 - **Depends On:** `T-009`
 - **Scope (Files / Components):**
@@ -317,10 +317,10 @@ approved_at: "2026-12-17"
 - **Implementation Notes (Green / Refactor):**
   - Match exact DDL in `design.md` §8 (`0004` and `0005`).
 - **Definition of Done:**
-  - [ ] Failing test written first and verified red.
-  - [ ] `alembic upgrade head` and `pytest tests/integration/test_migrations.py` pass cleanly.
-  - [ ] `ruff` clean.
-  - [ ] Committed as `feat(db): add 0004 triggers/partitions and 0005 grants migrations [T-010]`.
+  - [x] Failing test written first and verified red.
+  - [x] `alembic upgrade head` and `pytest tests/integration/test_migrations.py` pass cleanly.
+  - [x] `ruff` clean.
+  - [x] Committed as `feat(db): add 0004 triggers/partitions and 0005 grants migrations [T-010]`.
 
 ### `T-011`: Member-login grants, ownership & `ALTER DEFAULT PRIVILEGES` tests
 
