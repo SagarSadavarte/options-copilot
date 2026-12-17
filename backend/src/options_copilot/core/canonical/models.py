@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
-from datetime import date, datetime
+from dataclasses import dataclass, field, fields
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from types import MappingProxyType
 from uuid import UUID
 
 from options_copilot.core.canonical.enums import (
+    AuditCategory,
     ContractStatus,
+    CorporateActionType,
     CorporateEventType,
     DayCountConvention,
     DividendStatus,
@@ -28,11 +31,55 @@ from options_copilot.core.canonical.enums import (
 )
 
 _EMPTY_MAPPING: Mapping[str, object] = MappingProxyType({})
+_CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
+_MARKET_CODE_RE = re.compile(r"^[a-z]{2}$")
+_ZERO_OFFSET = timedelta(0)
 
 
-def _require_tz_aware(value: datetime, field_name: str) -> None:
-    if value.tzinfo is None or value.tzinfo.utcoffset(value) is None:
-        raise ValueError(f"Field '{field_name}' must be a timezone-aware datetime.")
+def _require_utc(value: datetime, field_name: str) -> None:
+    offset = value.utcoffset()
+    if value.tzinfo is None or offset is None:
+        raise ValueError(f"Field '{field_name}' must be a timezone-aware UTC datetime.")
+    if offset != _ZERO_OFFSET:
+        raise ValueError(f"Field '{field_name}' must have a UTC offset of 0.")
+
+
+def _require_currency(value: str) -> None:
+    if not _CURRENCY_RE.match(value):
+        raise ValueError(f"Field 'currency' must match ^[A-Z]{{3}}$, got {value!r}.")
+
+
+def _require_market_code(value: str) -> None:
+    if not _MARKET_CODE_RE.match(value):
+        raise ValueError(f"Field 'market_code' must match ^[a-z]{{2}}$, got {value!r}.")
+
+
+def _freeze_value(value: object) -> object:
+    if isinstance(value, Mapping):
+        return MappingProxyType({k: _freeze_value(v) for k, v in value.items()})
+    if isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
+        return tuple(_freeze_value(v) for v in value)
+    if isinstance(value, (set, frozenset)):
+        return frozenset(_freeze_value(v) for v in value)
+    return value
+
+
+def _freeze_mapping(mapping: Mapping[str, object]) -> Mapping[str, object]:
+    return MappingProxyType({str(k): _freeze_value(v) for k, v in mapping.items()})
+
+
+def _hashable(value: object) -> object:
+    if isinstance(value, Mapping):
+        return tuple(sorted((str(k), _hashable(v)) for k, v in value.items()))
+    if isinstance(value, tuple):
+        return tuple(_hashable(v) for v in value)
+    if isinstance(value, frozenset):
+        return frozenset(_hashable(v) for v in value)
+    return value
+
+
+def _hash_dataclass(instance: object) -> int:
+    return hash(tuple(_hashable(getattr(instance, f.name)) for f in fields(instance)))  # type: ignore[arg-type]
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,7 +96,9 @@ class Underlying:
     known_at_ts_utc: datetime
 
     def __post_init__(self) -> None:
-        _require_tz_aware(self.known_at_ts_utc, "known_at_ts_utc")
+        _require_market_code(self.market_code)
+        _require_currency(self.currency)
+        _require_utc(self.known_at_ts_utc, "known_at_ts_utc")
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,7 +115,13 @@ class UnderlyingBar:
     data_source: str
 
     def __post_init__(self) -> None:
-        _require_tz_aware(self.known_at_ts_utc, "known_at_ts_utc")
+        _require_market_code(self.market_code)
+        _require_utc(self.known_at_ts_utc, "known_at_ts_utc")
+        if not (self.low <= self.open <= self.high and self.low <= self.close <= self.high):
+            raise ValueError(
+                f"OHLC invariant violated: open={self.open}, high={self.high}, "
+                f"low={self.low}, close={self.close}."
+            )
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,7 +141,12 @@ class OptionContract:
     known_at_ts_utc: datetime
 
     def __post_init__(self) -> None:
-        _require_tz_aware(self.known_at_ts_utc, "known_at_ts_utc")
+        _require_market_code(self.market_code)
+        if self.strike <= 0:
+            raise ValueError(f"Field 'strike' must be > 0, got {self.strike}.")
+        if self.multiplier <= 0:
+            raise ValueError(f"Field 'multiplier' must be > 0, got {self.multiplier}.")
+        _require_utc(self.known_at_ts_utc, "known_at_ts_utc")
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,8 +179,11 @@ class ChainSnapshot:
     market_data_hash: str
 
     def __post_init__(self) -> None:
-        _require_tz_aware(self.as_of_ts_utc, "as_of_ts_utc")
-        _require_tz_aware(self.known_at_ts_utc, "known_at_ts_utc")
+        _require_market_code(self.market_code)
+        _require_utc(self.as_of_ts_utc, "as_of_ts_utc")
+        _require_utc(self.known_at_ts_utc, "known_at_ts_utc")
+        if self.bid is not None and self.ask is not None and self.bid > self.ask:
+            raise ValueError(f"Field 'bid' ({self.bid}) must be <= 'ask' ({self.ask}).")
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,7 +191,7 @@ class CorporateAction:
     action_id: UUID
     underlying_id: UUID
     market_code: str
-    action_type: str
+    action_type: CorporateActionType
     effective_date: date
     ratio_numerator: Decimal | None
     ratio_denominator: Decimal | None
@@ -136,7 +199,12 @@ class CorporateAction:
     known_at_ts_utc: datetime
 
     def __post_init__(self) -> None:
-        _require_tz_aware(self.known_at_ts_utc, "known_at_ts_utc")
+        _require_market_code(self.market_code)
+        _require_utc(self.known_at_ts_utc, "known_at_ts_utc")
+        object.__setattr__(self, "details", _freeze_mapping(self.details))
+
+    def __hash__(self) -> int:
+        return _hash_dataclass(self)
 
 
 @dataclass(frozen=True, slots=True)
@@ -153,7 +221,12 @@ class CorporateEvent:
     known_at_ts_utc: datetime
 
     def __post_init__(self) -> None:
-        _require_tz_aware(self.known_at_ts_utc, "known_at_ts_utc")
+        _require_market_code(self.market_code)
+        _require_utc(self.known_at_ts_utc, "known_at_ts_utc")
+        object.__setattr__(self, "details", _freeze_mapping(self.details))
+
+    def __hash__(self) -> int:
+        return _hash_dataclass(self)
 
 
 @dataclass(frozen=True, slots=True)
@@ -171,7 +244,9 @@ class Dividend:
     known_at_ts_utc: datetime
 
     def __post_init__(self) -> None:
-        _require_tz_aware(self.known_at_ts_utc, "known_at_ts_utc")
+        _require_market_code(self.market_code)
+        _require_currency(self.currency)
+        _require_utc(self.known_at_ts_utc, "known_at_ts_utc")
 
 
 @dataclass(frozen=True, slots=True)
@@ -186,7 +261,8 @@ class RiskFreeRatePoint:
     known_at_ts_utc: datetime
 
     def __post_init__(self) -> None:
-        _require_tz_aware(self.known_at_ts_utc, "known_at_ts_utc")
+        _require_market_code(self.market_code)
+        _require_utc(self.known_at_ts_utc, "known_at_ts_utc")
 
 
 @dataclass(frozen=True, slots=True)
@@ -207,17 +283,22 @@ class OutboxEvent:
     last_error: str | None
 
     def __post_init__(self) -> None:
-        _require_tz_aware(self.occurred_at_utc, "occurred_at_utc")
-        _require_tz_aware(self.next_attempt_at_utc, "next_attempt_at_utc")
+        _require_utc(self.occurred_at_utc, "occurred_at_utc")
+        _require_utc(self.next_attempt_at_utc, "next_attempt_at_utc")
         if self.published_at_utc is not None:
-            _require_tz_aware(self.published_at_utc, "published_at_utc")
+            _require_utc(self.published_at_utc, "published_at_utc")
+        object.__setattr__(self, "payload", _freeze_mapping(self.payload))
+        object.__setattr__(self, "headers", _freeze_mapping(self.headers))
+
+    def __hash__(self) -> int:
+        return _hash_dataclass(self)
 
 
 @dataclass(frozen=True, slots=True)
 class AuditEntry:
     audit_id: UUID
     timestamp_utc: datetime
-    category: str
+    category: AuditCategory
     tenant_id: UUID | None = None
     user_sub: str | None = None
     correlation_id: str | None = None
@@ -243,4 +324,14 @@ class AuditEntry:
     details: Mapping[str, object] = field(default_factory=lambda: _EMPTY_MAPPING)
 
     def __post_init__(self) -> None:
-        _require_tz_aware(self.timestamp_utc, "timestamp_utc")
+        _require_utc(self.timestamp_utc, "timestamp_utc")
+        if self.market_code is not None:
+            _require_market_code(self.market_code)
+        if self.triggered_rules is not None:
+            object.__setattr__(self, "triggered_rules", tuple(self.triggered_rules))
+        if self.usage_tokens is not None:
+            object.__setattr__(self, "usage_tokens", _freeze_mapping(self.usage_tokens))
+        object.__setattr__(self, "details", _freeze_mapping(self.details))
+
+    def __hash__(self) -> int:
+        return _hash_dataclass(self)

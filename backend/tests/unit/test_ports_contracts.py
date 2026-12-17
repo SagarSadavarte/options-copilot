@@ -55,6 +55,7 @@ ASYNC_IO_METHODS: list[tuple[type[object], str]] = [
     (CachePort, "delete"),
     (CachePort, "ping"),
     (RateLimiterPort, "allow"),
+    (MarketDataAdapter, "resolve_underlying"),
     (MarketDataAdapter, "get_latest_chain"),
     (MarketDataAdapter, "get_history"),
     (MarketDataAdapter, "get_underlying_history"),
@@ -69,6 +70,10 @@ ASYNC_IO_METHODS: list[tuple[type[object], str]] = [
     (MarketDataRepository, "get_chain_snapshots_as_of"),
     (MarketDataRepository, "get_corporate_events_as_of"),
     (MarketDataRepository, "get_dividends_as_of"),
+    (MarketDataRepository, "append_corporate_actions"),
+    (MarketDataRepository, "get_corporate_actions_as_of"),
+    (MarketDataRepository, "append_risk_free_curve"),
+    (MarketDataRepository, "get_risk_free_curve_as_of"),
     (MarketDataRepository, "ping"),
     (OutboxRepository, "add"),
     (OutboxRepository, "claim_pending"),
@@ -86,14 +91,19 @@ ASYNC_IO_METHODS: list[tuple[type[object], str]] = [
     (EventPublisher, "publish"),
 ]
 
-HISTORICAL_MARKET_DATA_METHODS = (
+HISTORICAL_UNDERLYING_METHODS = (
     "get_history",
     "get_underlying_history",
-    "get_calendar",
-    "get_risk_free_curve",
     "get_corporate_events",
     "get_corporate_actions",
     "get_dividends",
+)
+
+HISTORICAL_MARKET_DATA_METHODS = (
+    "resolve_underlying",
+    *HISTORICAL_UNDERLYING_METHODS,
+    "get_calendar",
+    "get_risk_free_curve",
 )
 
 
@@ -117,12 +127,20 @@ def test_market_data_adapter_cutoff_contract() -> None:
     assert not hasattr(MarketDataAdapter, "get_chain")
     latest_sig = inspect.signature(MarketDataAdapter.get_latest_chain)
     assert "cutoff" not in latest_sig.parameters
+    assert "underlying_ticker" in latest_sig.parameters
     for name in HISTORICAL_MARKET_DATA_METHODS:
         method = getattr(MarketDataAdapter, name)
         sig = inspect.signature(method)
         assert "cutoff" in sig.parameters, f"{name} must accept cutoff: datetime"
         hints = get_type_hints(method)
         assert hints["cutoff"] is datetime
+    for name in HISTORICAL_UNDERLYING_METHODS:
+        method = getattr(MarketDataAdapter, name)
+        sig = inspect.signature(method)
+        assert "underlying_id" in sig.parameters, f"{name} must accept underlying_id: UUID"
+        assert "underlying_ticker" not in sig.parameters
+        hints = get_type_hints(method)
+        assert hints["underlying_id"] is UUID
 
 
 class _FakeClock:
@@ -157,16 +175,21 @@ class _FakeMarketDataAdapter:
     def market_code(self) -> str:
         return "xx"
 
+    async def resolve_underlying(
+        self, market_code: str, ticker: str, as_of_date: date, cutoff: datetime
+    ) -> Underlying:
+        raise NotImplementedError
+
     async def get_latest_chain(self, underlying_ticker: str) -> Sequence[ChainSnapshot]:
         return ()
 
     async def get_history(
-        self, underlying_ticker: str, as_of_date: date, cutoff: datetime
+        self, underlying_id: UUID, as_of_date: date, cutoff: datetime
     ) -> Sequence[ChainSnapshot]:
         return ()
 
     async def get_underlying_history(
-        self, underlying_ticker: str, start_date: date, end_date: date, cutoff: datetime
+        self, underlying_id: UUID, start_date: date, end_date: date, cutoff: datetime
     ) -> Sequence[UnderlyingBar]:
         return ()
 
@@ -181,17 +204,17 @@ class _FakeMarketDataAdapter:
         return ()
 
     async def get_corporate_events(
-        self, underlying_ticker: str, start_date: date, end_date: date, cutoff: datetime
+        self, underlying_id: UUID, start_date: date, end_date: date, cutoff: datetime
     ) -> Sequence[CorporateEvent]:
         return ()
 
     async def get_corporate_actions(
-        self, underlying_ticker: str, start_date: date, end_date: date, cutoff: datetime
+        self, underlying_id: UUID, start_date: date, end_date: date, cutoff: datetime
     ) -> Sequence[CorporateAction]:
         return ()
 
     async def get_dividends(
-        self, underlying_ticker: str, start_date: date, end_date: date, cutoff: datetime
+        self, underlying_id: UUID, start_date: date, end_date: date, cutoff: datetime
     ) -> Sequence[Dividend]:
         return ()
 
@@ -219,6 +242,22 @@ class _FakeMarketDataRepo:
     async def get_dividends_as_of(
         self, underlying_id: UUID, start_date: date, end_date: date, cutoff: datetime
     ) -> Sequence[Dividend]:
+        return ()
+
+    async def append_corporate_actions(self, actions: Sequence[CorporateAction]) -> None:
+        return None
+
+    async def get_corporate_actions_as_of(
+        self, underlying_id: UUID, start_date: date, end_date: date, cutoff: datetime
+    ) -> Sequence[CorporateAction]:
+        return ()
+
+    async def append_risk_free_curve(self, points: Sequence[RiskFreeRatePoint]) -> None:
+        return None
+
+    async def get_risk_free_curve_as_of(
+        self, market_code: str, as_of_date: date, cutoff: datetime
+    ) -> Sequence[RiskFreeRatePoint]:
         return ()
 
     async def ping(self) -> bool:

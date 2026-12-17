@@ -10,10 +10,12 @@ from uuid import UUID
 from options_copilot.core.canonical.models import (
     AuditEntry,
     ChainSnapshot,
+    CorporateAction,
     CorporateEvent,
     Dividend,
     OptionContract,
     OutboxEvent,
+    RiskFreeRatePoint,
     Underlying,
 )
 
@@ -36,6 +38,18 @@ class MarketDataRepository(Protocol):
     async def get_dividends_as_of(
         self, underlying_id: UUID, start_date: date, end_date: date, cutoff: datetime
     ) -> Sequence[Dividend]: ...
+
+    async def append_corporate_actions(self, actions: Sequence[CorporateAction]) -> None: ...
+
+    async def get_corporate_actions_as_of(
+        self, underlying_id: UUID, start_date: date, end_date: date, cutoff: datetime
+    ) -> Sequence[CorporateAction]: ...
+
+    async def append_risk_free_curve(self, points: Sequence[RiskFreeRatePoint]) -> None: ...
+
+    async def get_risk_free_curve_as_of(
+        self, market_code: str, as_of_date: date, cutoff: datetime
+    ) -> Sequence[RiskFreeRatePoint]: ...
 
     async def ping(self) -> bool: ...
 

@@ -91,8 +91,21 @@ def _extract_forbidden_literals(node: ast.expr) -> list[str]:
     return []
 
 
+def _extract_forbidden_pattern_literals(pattern: ast.pattern) -> list[str]:
+    if isinstance(pattern, ast.MatchValue):
+        return _extract_forbidden_literals(pattern.value)
+    if isinstance(pattern, (ast.MatchOr, ast.MatchSequence)):
+        found: list[str] = []
+        for sub in pattern.patterns:
+            found.extend(_extract_forbidden_pattern_literals(sub))
+        return found
+    if isinstance(pattern, ast.MatchAs) and pattern.pattern is not None:
+        return _extract_forbidden_pattern_literals(pattern.pattern)
+    return []
+
+
 def find_market_code_literal_violations(root: Path = SRC_ROOT) -> list[str]:
-    """Contract #9 AST check: forbid market_code literal comparisons in shared layers."""
+    """Contract #9 AST check: forbid market_code literal branching/lookups in shared layers."""
     violations: list[str] = []
     for layer in MARKET_AGNOSTIC_LAYERS:
         layer_dir = root / layer
@@ -102,17 +115,47 @@ def find_market_code_literal_violations(root: Path = SRC_ROOT) -> list[str]:
             tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
             rel = py_file.relative_to(root).as_posix()
             for node in ast.walk(tree):
-                if not isinstance(node, ast.Compare):
-                    continue
-                operands = [node.left, *node.comparators]
-                if not any(_is_market_code_ref(op) for op in operands):
-                    continue
-                for op in operands:
-                    for literal in _extract_forbidden_literals(op):
-                        violations.append(
-                            f"Contract #9 violation at {rel}:{node.lineno}: "
-                            f'market_code compared against "{literal}"'
-                        )
+                if isinstance(node, ast.Compare):
+                    operands = [node.left, *node.comparators]
+                    if not any(_is_market_code_ref(op) for op in operands):
+                        continue
+                    for op in operands:
+                        for literal in _extract_forbidden_literals(op):
+                            violations.append(
+                                f"Contract #9 violation at {rel}:{node.lineno}: "
+                                f'market_code compared against "{literal}"'
+                            )
+                elif isinstance(node, ast.Match) and _is_market_code_ref(node.subject):
+                    for case in node.cases:
+                        for literal in _extract_forbidden_pattern_literals(case.pattern):
+                            violations.append(
+                                f"Contract #9 violation at {rel}:{case.pattern.lineno}: "
+                                f'match market_code case "{literal}"'
+                            )
+                elif isinstance(node, ast.Dict):
+                    for key in node.keys:
+                        if key is None:
+                            continue
+                        for literal in _extract_forbidden_literals(key):
+                            violations.append(
+                                f'Contract #9 violation at {rel}:{key.lineno}: dict key "{literal}"'
+                            )
+                elif (
+                    isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "get"
+                ):
+                    key_args: list[ast.expr] = []
+                    if node.args:
+                        key_args.append(node.args[0])
+                    for kw in node.keywords:
+                        if kw.arg == "key":
+                            key_args.append(kw.value)
+                    for arg in key_args:
+                        for literal in _extract_forbidden_literals(arg):
+                            violations.append(
+                                f'Contract #9 violation at {rel}:{arg.lineno}: .get("{literal}")'
+                            )
     return violations
 
 
@@ -179,10 +222,32 @@ def test_contract_9_clean_skeleton_has_no_market_code_literals() -> None:
 
 @pytest.mark.parametrize("layer", MARKET_AGNOSTIC_LAYERS)
 @pytest.mark.parametrize("code", sorted(FORBIDDEN_MARKET_LITERALS))
-def test_contract_9_rejects_market_code_literals(layer: str, code: str) -> None:
-    """AC-002: AST contract #9 flags market_code == '<code_literal>' in shared layers."""
-    snippet = f'def check(market_code: str) -> bool:\n    return market_code == "{code}"\n'
-    rel_path = f"{layer}/_tmp_violation_c9_{code}.py"
+@pytest.mark.parametrize(
+    ("kind", "template"),
+    [
+        ("compare", 'def check(market_code: str) -> bool:\n    return market_code == "{code}"\n'),
+        (
+            "match_case",
+            "def check(market_code: str) -> int:\n"
+            "    match market_code:\n"
+            '        case "{code}":\n'
+            "            return 1\n"
+            "        case _:\n"
+            "            return 0\n",
+        ),
+        ("dict_key", 'TABLE = {{"{code}": 1}}\n'),
+        (
+            "dict_get",
+            'def check(mapping: dict[str, int]) -> int | None:\n    return mapping.get("{code}")\n',
+        ),
+    ],
+)
+def test_contract_9_rejects_market_code_literals(
+    layer: str, code: str, kind: str, template: str
+) -> None:
+    """AC-002: AST contract #9 flags market-code literals in compare, match, dict keys, and .get."""
+    snippet = template.format(code=code)
+    rel_path = f"{layer}/_tmp_violation_c9_{kind}_{code}.py"
     with _temporary_source_file(rel_path, snippet):
         violations = find_market_code_literal_violations()
     assert violations, f"Expected contract #9 violation for {rel_path}"

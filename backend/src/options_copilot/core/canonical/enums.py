@@ -104,3 +104,27 @@ class DataDelayMode(StrEnum):
     DELAYED = "delayed"
     EOD = "eod"
     LAGGED_EDUCATION = "lagged_education"
+
+
+class CorporateActionType(StrEnum):
+    SPLIT = "split"
+    REVERSE_SPLIT = "reverse_split"
+    MERGER = "merger"
+    SPINOFF = "spinoff"
+    NAME_CHANGE = "name_change"
+    TICKER_CHANGE = "ticker_change"
+    SPECIAL_DIVIDEND = "special_dividend"
+    DELISTING = "delisting"
+    SYMBOL_ADJUSTMENT = "symbol_adjustment"
+    OTHER = "other"
+
+
+class AuditCategory(StrEnum):
+    SYSTEM = "SYSTEM"
+    OUTBOX_DEAD_LETTER = "OUTBOX_DEAD_LETTER"
+    COMPLIANCE_DECISION = "COMPLIANCE_DECISION"
+    AI_GENERATION = "AI_GENERATION"
+    AUTH = "AUTH"
+    TENANT_MISMATCH = "TENANT_MISMATCH"
+    MARKET_CONFIG = "MARKET_CONFIG"
+    DATA_INGEST = "DATA_INGEST"

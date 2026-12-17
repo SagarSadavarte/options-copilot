@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import dataclasses
 import importlib
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal
+from types import MappingProxyType
 from uuid import uuid4
 
 import pytest
@@ -79,6 +80,10 @@ def test_enum_values_match_design_ddl_check_constraints() -> None:
         "eod",
         "lagged_education",
     }
+    assert enums.AuditCategory.SYSTEM == "SYSTEM"
+    assert enums.AuditCategory.OUTBOX_DEAD_LETTER == "OUTBOX_DEAD_LETTER"
+    assert enums.CorporateActionType.SPLIT == "split"
+    assert enums.CorporateActionType.REVERSE_SPLIT == "reverse_split"
 
 
 def _sample_underlying(known_at: datetime = UTC_TS) -> models.Underlying:
@@ -173,7 +178,7 @@ def test_all_models_are_frozen_dataclasses() -> None:
             action_id=uuid4(),
             underlying_id=uuid4(),
             market_code="xx",
-            action_type="split",
+            action_type=enums.CorporateActionType.SPLIT,
             effective_date=SAMPLE_DATE,
             ratio_numerator=Decimal("2"),
             ratio_denominator=Decimal("1"),
@@ -234,13 +239,14 @@ def test_all_models_are_frozen_dataclasses() -> None:
         models.AuditEntry(
             audit_id=uuid4(),
             timestamp_utc=UTC_TS,
-            category="SYSTEM",
+            category=enums.AuditCategory.SYSTEM,
             details={"ok": True},
         ),
     ]
     assert len(instances) == 10
     for inst in instances:
         assert dataclasses.is_dataclass(inst)
+        assert isinstance(hash(inst), int)
         first_field = dataclasses.fields(inst)[0].name
         with pytest.raises(dataclasses.FrozenInstanceError):
             setattr(inst, first_field, "mutated")
@@ -273,7 +279,7 @@ def test_underlying_exposes_survivorship_fields() -> None:
             action_id=uuid4(),
             underlying_id=uuid4(),
             market_code="xx",
-            action_type="split",
+            action_type=enums.CorporateActionType.SPLIT,
             effective_date=SAMPLE_DATE,
             ratio_numerator=None,
             ratio_denominator=None,
@@ -366,7 +372,7 @@ def test_underlying_exposes_survivorship_fields() -> None:
         lambda: models.AuditEntry(
             audit_id=uuid4(),
             timestamp_utc=NAIVE_TS,
-            category="SYSTEM",
+            category=enums.AuditCategory.SYSTEM,
         ),
     ],
 )
@@ -386,3 +392,149 @@ def test_core_canonical_has_no_framework_or_vendor_fields() -> None:
             assert field_names.isdisjoint(forbidden_field_names), (
                 f"{name} contains forbidden vendor field(s): {field_names & forbidden_field_names}"
             )
+
+
+def test_mapping_and_sequence_fields_are_deep_frozen_and_hashable() -> None:
+    src_payload: dict[str, object] = {"nested": {"a": 1}, "items": [1, 2]}
+    src_rules = ["rule-1", "rule-2"]
+    evt = models.OutboxEvent(
+        event_id=uuid4(),
+        tenant_id=None,
+        aggregate_type="Underlying",
+        aggregate_id="1",
+        event_type="Evt",
+        event_version=1,
+        payload=src_payload,
+        headers={"k": "v"},
+        occurred_at_utc=UTC_TS,
+        status=enums.OutboxStatus.PENDING,
+        attempts=0,
+        next_attempt_at_utc=UTC_TS,
+        published_at_utc=None,
+        last_error=None,
+    )
+    entry = models.AuditEntry(
+        audit_id=uuid4(),
+        timestamp_utc=UTC_TS,
+        category=enums.AuditCategory.SYSTEM,
+        triggered_rules=src_rules,
+        details={"x": {"y": 2}},
+    )
+
+    assert isinstance(evt.payload, MappingProxyType)
+    assert isinstance(evt.payload["nested"], MappingProxyType)
+    assert isinstance(evt.payload["items"], tuple)
+    assert isinstance(entry.triggered_rules, tuple)
+
+    # Mutating source containers must not affect the frozen models.
+    nested = src_payload["nested"]
+    items = src_payload["items"]
+    assert isinstance(nested, dict) and isinstance(items, list)
+    nested["a"] = 999
+    items.append(3)
+    src_payload["extra"] = True
+    src_rules.append("rule-3")
+
+    assert evt.payload == {"nested": {"a": 1}, "items": (1, 2)}
+    assert entry.triggered_rules == ("rule-1", "rule-2")
+
+    # hash() must succeed and be consistent for equal models with different dict key order.
+    evt_same = dataclasses.replace(evt, payload={"items": [1, 2], "nested": {"a": 1}})
+    assert evt == evt_same
+    assert hash(evt) == hash(evt_same)
+    assert isinstance(hash(entry), int)
+
+
+@pytest.mark.parametrize(
+    "offset",
+    [timedelta(hours=2), timedelta(hours=-5), timedelta(minutes=30)],
+)
+def test_non_utc_offset_datetimes_are_rejected(offset: timedelta) -> None:
+    non_utc = datetime(2026, 1, 15, 21, 0, tzinfo=timezone(offset))
+    with pytest.raises(ValueError, match="UTC offset"):
+        _sample_underlying(known_at=non_utc)
+    with pytest.raises(ValueError, match="UTC offset"):
+        models.AuditEntry(
+            audit_id=uuid4(),
+            timestamp_utc=non_utc,
+            category=enums.AuditCategory.SYSTEM,
+        )
+
+
+def test_zero_utc_offset_is_accepted() -> None:
+    zero_offset = datetime(2026, 1, 15, 21, 0, tzinfo=timezone(timedelta(0)))
+    assert _sample_underlying(known_at=zero_offset).known_at_ts_utc == zero_offset
+
+
+@pytest.mark.parametrize("bad_strike", [Decimal("0"), Decimal("-1.5")])
+def test_option_contract_rejects_non_positive_strike(bad_strike: Decimal) -> None:
+    with pytest.raises(ValueError, match="strike"):
+        dataclasses.replace(_sample_contract(), strike=bad_strike)
+
+
+@pytest.mark.parametrize("bad_mult", [Decimal("0"), Decimal("-100")])
+def test_option_contract_rejects_non_positive_multiplier(bad_mult: Decimal) -> None:
+    with pytest.raises(ValueError, match="multiplier"):
+        dataclasses.replace(_sample_contract(), multiplier=bad_mult)
+
+
+@pytest.mark.parametrize("bad_currency", ["usd", "US", "USDD", "12A"])
+def test_rejects_invalid_currency(bad_currency: str) -> None:
+    with pytest.raises(ValueError, match="currency"):
+        dataclasses.replace(_sample_underlying(), currency=bad_currency)
+    with pytest.raises(ValueError, match="currency"):
+        models.Dividend(
+            dividend_id=uuid4(),
+            underlying_id=uuid4(),
+            market_code="xx",
+            declaration_id="regular:2026Q1",
+            ex_date=SAMPLE_DATE,
+            dividend_type=enums.DividendType.REGULAR,
+            status=enums.DividendStatus.DECLARED,
+            pay_date=None,
+            amount=Decimal("0.25"),
+            currency=bad_currency,
+            known_at_ts_utc=UTC_TS,
+        )
+
+
+@pytest.mark.parametrize("bad_code", ["XX", "x", "xxx", "12"])
+def test_rejects_invalid_market_code(bad_code: str) -> None:
+    with pytest.raises(ValueError, match="market_code"):
+        dataclasses.replace(_sample_underlying(), market_code=bad_code)
+    with pytest.raises(ValueError, match="market_code"):
+        models.AuditEntry(
+            audit_id=uuid4(),
+            timestamp_utc=UTC_TS,
+            category=enums.AuditCategory.SYSTEM,
+            market_code=bad_code,
+        )
+
+
+def test_chain_snapshot_rejects_bid_greater_than_ask() -> None:
+    with pytest.raises(ValueError, match="bid"):
+        dataclasses.replace(_sample_snapshot(), bid=Decimal("5.20"), ask=Decimal("5.10"))
+    # None on either side is allowed.
+    assert dataclasses.replace(_sample_snapshot(), bid=None, ask=Decimal("5.10")).bid is None
+    assert dataclasses.replace(_sample_snapshot(), bid=Decimal("5.10"), ask=None).ask is None
+
+
+@pytest.mark.parametrize(
+    ("o", "h", "low", "c"),
+    [
+        ("106", "105", "99", "104"),  # open > high
+        ("100", "105", "99", "106"),  # close > high
+        ("98", "105", "99", "104"),  # open < low
+        ("100", "105", "99", "98"),  # close < low
+        ("100", "99", "101", "100"),  # low > high
+    ],
+)
+def test_underlying_bar_ohlc_sanity(o: str, h: str, low: str, c: str) -> None:
+    with pytest.raises(ValueError, match="OHLC"):
+        dataclasses.replace(
+            _sample_bar(),
+            open=Decimal(o),
+            high=Decimal(h),
+            low=Decimal(low),
+            close=Decimal(c),
+        )
