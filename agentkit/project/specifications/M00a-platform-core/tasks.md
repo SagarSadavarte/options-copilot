@@ -26,7 +26,7 @@ approved_at: "2026-12-17"
 | `T-003`  | [x]    | Core errors, canonical enums & immutable canonical models                               | `REQ-007`, `AC-007`                                                                             | `T-001`                                                                   | `[T-003]` |
 | `T-004`  | [x]    | Core async `Protocol` port interfaces                                                 | `REQ-008`, `AC-007`                                                                             | `T-003`                                                                   | `[T-004]` |
 | `T-005`  | [x]    | `MarketProfile` model & startup loader (valid + invalid)                              | `REQ-004`, `REQ-005`, `AC-004`, `AC-005`                                                    | `T-003`                                                                   | `[T-005]` |
-| `T-006`  | [ ]    | Market visibility gate (`enabled`/`go_live`/`APP_ENV`) & `SystemClock`          | `REQ-006`, `REQ-008`, `AC-006`                                                                | `T-004`, `T-005`                                                        |        |
+| `T-006`  | [x]    | Market visibility gate (`enabled`/`go_live`/`APP_ENV`) & `SystemClock`          | `REQ-006`, `REQ-008`, `AC-006`                                                                | `T-004`, `T-005`                                                        | `[T-006]` |
 | `T-007`  | [ ]    | Market adapters (`us` split-vendor facade + `ca`/`india` stubs)                   | `REQ-001`, `REQ-009`, `AC-001`, `AC-007`                                                    | `T-004`                                                                   |        |
 | `T-007b` | [ ]    | Basic synthetic market `xx` test (loader + in-memory adapter)                         | `REQ-003`, `AC-003`                                                                             | `T-005`, `T-006`, `T-007`                                             |        |
 | `T-008`  | [ ]    | Async Alembic `env.py`, `testcontainers` fixture & `0001_schemas_and_roles`       | `REQ-010`, `REQ-018`, `AC-012`                                                                | `T-001`                                                                   |        |
@@ -188,7 +188,7 @@ approved_at: "2026-12-17"
 
 ### `T-006`: Market visibility gate (`enabled`/`go_live`/`APP_ENV`) & `SystemClock`
 
-- **Status:** `[ ]`
+- **Status:** `[x]`
 - **Links:** `REQ-006`, `REQ-008`, `AC-006` (unit)
 - **Depends On:** `T-004`, `T-005`
 - **Scope (Files / Components):**
@@ -205,9 +205,9 @@ approved_at: "2026-12-17"
 - **Implementation Notes (Green / Refactor):**
   - Follow `design.md` §6 runtime gate flowchart. Never distinguish between "unknown", "disabled", and "not live" in `MarketUnavailableError`.
 - **Definition of Done:**
-  - [ ] Failing tests written first and verified red.
-  - [ ] All tests pass; `mypy --strict src/options_copilot/core`, `ruff`, and `lint-imports` pass.
-  - [ ] Committed as `feat(core): add market visibility gate and SystemClock adapter [T-006]`.
+  - [x] Failing tests written first and verified red.
+  - [x] All tests pass; `mypy --strict src/options_copilot/core`, `ruff`, and `lint-imports` pass.
+  - [x] Committed as `feat(core): add market visibility gate and SystemClock adapter [T-006]`.
 
 ### `T-007`: Market adapters (`us` split-vendor facade + `ca`/`india` stubs)
 
