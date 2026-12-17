@@ -1,7 +1,7 @@
 # AgentKit project configuration
 # Authoritative state: agentkit/project/BASELINE.md
 name: options-copilot
-description: <short project description>
+description: Options Decision Copilot — market-agnostic analytics and education explainability layer for retail options traders.
 version: 0.1.0
 agentkit_version: 1.4.0
 
@@ -16,38 +16,55 @@ layout:
   frontend: frontend/
   infra: infra/
   contracts: contracts/
+  legacy: legacy/           # Read-only reference prototypes (copi.py, simulated_trades.py); never imported by production code
 
+# Proposed stack — to be formally confirmed in planned ADR-002 (along with Python/FastAPI overrides of Java/Spring core standard examples).
 stack:
-  language: Python 3.12
+  language: Python 3.12 / TypeScript
   backend_framework: FastAPI
-  frontend: none
-  database: PostgreSQL
-  messaging: none
-  build: uv
+  frontend: Angular (AgentKit Dashboard Shell pack; ui-shell.json enabled)
+  database: PostgreSQL + pgvector
+  messaging: none           # No Kafka or message broker in MVP
+  build: uv / npm
 
 commands:
-  # TODO: Replace with exact commands for this repository.
-  build: "<build command>"
-  test: "<unit test command>"
-  integration_test: "<integration test command>"
-  lint: "<lint command>"
-  format: "<format command>"
-  format_check: "<format check command>"
-  run: "<local run command>"
+  # TODO: Confirm exact commands once backend/ and frontend/ are initialized in M00/M01.
+  build: "TODO: set build command (e.g. uv sync --frozen && npm --prefix frontend run build)"
+  test: "TODO: set unit test command (e.g. uv run pytest && npm --prefix frontend test)"
+  integration_test: "TODO: set integration test command"
+  lint: "TODO: set lint command (e.g. uv run ruff check && npm --prefix frontend run lint)"
+  format: "TODO: set format command (e.g. uv run ruff format && npm --prefix frontend run format)"
+  format_check: "TODO: set format check command"
+  run: "TODO: set local run command"
 
 standards:
   enabled:
     - core/standards/standard-rest-api.md
-    - core/standards/standard-testing.md
-    - core/standards/standard-security.md
+    - core/standards/standard-postgresql.md
+    - core/standards/standard-database-security.md
+    - core/standards/standard-angular.md
+    - core/standards/ui-dashboard-shell.md
+    - core/standards/standard-ai-security.md
     - core/standards/standard-api-security.md
+    - core/standards/standard-security.md
+    - core/standards/standard-testing.md
     - core/standards/standard-documentation.md
+    - core/standards/standard-git.md
+  # Note: standard-java.md, standard-spring-boot.md, standard-kafka.md, standard-events.md,
+  # and standard-mfe.md are intentionally omitted for MVP.
+  # Java/Spring tooling assumptions inside enabled standards (e.g. JUnit/ArchUnit/Pact in
+  # standard-testing.md, Javadoc in standard-documentation.md) will be mapped to Python/FastAPI
+  # equivalents in planned ADR-002 rather than silently ignored.
 
 personas:
   base: core/personas/persona-base.md
   active:
     - core/personas/persona-product-owner.md
+    - core/personas/persona-ddd-architect.md
     - core/personas/persona-backend-engineer.md
+    - core/personas/persona-frontend-engineer.md
+    - core/personas/persona-data-engineer.md
+    - core/personas/persona-ai-engineer.md
     - core/personas/persona-security-engineer.md
     - core/personas/persona-qa-engineer.md
 
@@ -57,12 +74,18 @@ rules:
   # Declare conditional core rules that do not apply to this repository (reason is required).
   # Non-negotiable universal rules (CR-SEC-001, CR-SEC-002, CR-SDD-001, CR-SCOPE-001,
   # CR-VERIFY-001, CR-TDD-001, CR-TDD-002, CR-GIT-001, CR-DEP-001) may NEVER be disabled.
-  not_applicable: []
+  not_applicable:
+    - id: CR-OUTBOX-001
+      reason: "MVP has no message broker (no Kafka/RabbitMQ) and publishes no external domain events; uses synchronous REST APIs and local PostgreSQL transactions only."
+    - id: CR-EDA-001
+      reason: "MVP does not use event-driven messaging or external event envelopes; revisit only if asynchronous cross-service event consumers are added."
+  # Decision: CR-TENANT-001 and CR-RAG-001 remain enabled. MVP uses one auto-created personal tenant per user;
+  # org/white-label multi-tenancy is deferred to production.
 
 locked_paths:
   - agentkit/project/architecture/**
   - agentkit/project/BASELINE.md
 
 modules:
-  # TODO: Register modules as they are planned.
-  # - { id: M01, name: Example Module, path: specifications/M01-example, status: "Not Started" }
+  - { id: M00, name: Platform Core & Compliance Plumbing, path: specifications/M00-platform, status: "Not Started" } # Market profile loader, canonical model, adapter port + US adapter, pricing/Greeks/IV engine, Compliance agent, orchestration plumbing
+  - { id: M01, name: Historical Similarity Engine, path: specifications/M01-historical-similarity, status: "Not Started" }
