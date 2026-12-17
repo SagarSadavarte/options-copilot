@@ -1,0 +1,268 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://options-copilot.local/schemas/market-profile.schema.json",
+  "title": "Market Profile Configuration",
+  "description": "Declarative configuration for a single options market (ADR-001).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "market_code",
+    "name",
+    "enabled",
+    "exercise_style",
+    "settlement_type",
+    "settlement_timing",
+    "contract_multiplier",
+    "currency",
+    "timezone",
+    "trading_calendar",
+    "expiry_schedule",
+    "risk_free_rate_source",
+    "dividend_handling",
+    "data_vendor",
+    "data_delay_policy",
+    "compliance_profile",
+    "ticker_format"
+  ],
+  "properties": {
+    "market_code": {
+      "type": "string",
+      "pattern": "^[a-z]{2,4}$",
+      "description": "Lowercase market identifier matching the filename (<code>.yaml)."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "exercise_style": {
+      "$ref": "#/$defs/exerciseStyleByClass"
+    },
+    "settlement_type": {
+      "$ref": "#/$defs/settlementTypeByClass"
+    },
+    "settlement_timing": {
+      "$ref": "#/$defs/settlementTimingByClass"
+    },
+    "contract_multiplier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "source"],
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["fixed", "per_underlying_lot_size"]
+        },
+        "default_value": {
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$",
+      "description": "ISO 4217 currency code."
+    },
+    "timezone": {
+      "type": "string",
+      "minLength": 1,
+      "description": "IANA timezone identifier."
+    },
+    "trading_calendar": {
+      "type": "string",
+      "minLength": 1,
+      "description": "ISO 10383 MIC or calendar identifier."
+    },
+    "expiry_schedule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["monthly", "holiday_rule"],
+      "properties": {
+        "daily": { "type": ["string", "null"] },
+        "weekly": { "type": ["string", "null"] },
+        "monthly": { "type": "string", "minLength": 1 },
+        "holiday_rule": { "type": "string", "minLength": 1 },
+        "notes": { "type": "string" }
+      }
+    },
+    "risk_free_rate_source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "day_count_convention"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "day_count_convention": {
+          "type": "string",
+          "enum": ["ACT/365F", "ACT/360", "ACT/ACT", "ACT/252"]
+        },
+        "tenors": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "notes": { "type": "string" }
+      }
+    },
+    "dividend_handling": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["equity", "etf", "index"],
+      "properties": {
+        "equity": { "$ref": "#/$defs/dividendMode" },
+        "etf": { "$ref": "#/$defs/dividendMode" },
+        "index": { "$ref": "#/$defs/dividendMode" },
+        "notes": { "type": "string" }
+      }
+    },
+    "data_vendor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["primary", "status"],
+      "properties": {
+        "primary": { "type": "string", "minLength": 1 },
+        "historical_backfill": { "type": ["string", "null"] },
+        "corporate_events": { "type": ["string", "null"] },
+        "status": {
+          "type": "string",
+          "enum": ["active", "pending_signup_verification", "stub"]
+        },
+        "notes": { "type": "string" }
+      }
+    },
+    "data_delay_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "min_delay_minutes", "min_lag_days"],
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["realtime", "delayed", "eod", "lagged_education"]
+        },
+        "min_delay_minutes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "min_lag_days": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "regulatory_basis": { "type": "string" },
+        "notes": { "type": "string" }
+      }
+    },
+    "compliance_profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "jurisdiction",
+        "legal_review_status",
+        "disclaimer_text",
+        "banned_phrases",
+        "required_labels",
+        "allowed_features"
+      ],
+      "properties": {
+        "jurisdiction": { "type": "string", "minLength": 1 },
+        "legal_review_status": {
+          "type": "string",
+          "enum": ["TODO-legal", "approved"]
+        },
+        "disclaimer_text": { "type": "string", "minLength": 1 },
+        "banned_phrases": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "required_labels": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "allowed_features": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "historical_similarity",
+            "option_analyzer",
+            "strategy_comparison",
+            "conditional_scenarios",
+            "portfolio_analytics",
+            "chat_explanations"
+          ],
+          "properties": {
+            "historical_similarity": { "type": "boolean" },
+            "option_analyzer": { "type": "boolean" },
+            "strategy_comparison": { "type": "boolean" },
+            "conditional_scenarios": { "type": "boolean" },
+            "portfolio_analytics": { "type": "boolean" },
+            "chat_explanations": { "type": "boolean" }
+          }
+        },
+        "notes": { "type": "string" }
+      }
+    },
+    "ticker_format": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["underlying_pattern", "option_contract_standard", "examples"],
+      "properties": {
+        "underlying_pattern": { "type": "string", "minLength": 1 },
+        "option_contract_standard": { "type": "string", "minLength": 1 },
+        "examples": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "notes": { "type": "string" }
+      }
+    }
+  },
+  "$defs": {
+    "exerciseStyleByClass": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["equity", "etf", "index"],
+      "properties": {
+        "equity": { "type": "string", "enum": ["american", "european"] },
+        "etf": { "type": "string", "enum": ["american", "european"] },
+        "index": { "type": "string", "enum": ["american", "european"] },
+        "notes": { "type": "string" }
+      }
+    },
+    "settlementTypeByClass": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["equity", "etf", "index"],
+      "properties": {
+        "equity": { "type": "string", "enum": ["cash", "physical"] },
+        "etf": { "type": "string", "enum": ["cash", "physical"] },
+        "index": { "type": "string", "enum": ["cash", "physical"] },
+        "notes": { "type": "string" }
+      }
+    },
+    "settlementTimingByClass": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["equity", "etf", "index"],
+      "properties": {
+        "equity": { "type": "string", "enum": ["AM", "PM"] },
+        "etf": { "type": "string", "enum": ["AM", "PM"] },
+        "index": { "type": "string", "enum": ["AM", "PM"] },
+        "notes": { "type": "string" }
+      }
+    },
+    "dividendMode": {
+      "type": "string",
+      "enum": ["discrete", "continuous_yield", "none"]
+    }
+  }
+}

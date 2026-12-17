@@ -1,0 +1,99 @@
+# Market Profile: United States (MVP launch market)
+# Schema: agentkit/project/config/markets/market-profile.schema.json
+market_code: us
+name: United States Options (OCC / OPRA)
+enabled: true
+
+exercise_style:
+  equity: american
+  etf: american
+  index: european
+  notes: "Standard US equity/ETF options are American; most broad-based index options (e.g., SPX, NDX, RUT) are European. OEX is an American-style exception (TODO-verify if OEX is ever supported)."
+
+settlement_type:
+  equity: physical
+  etf: physical
+  index: cash
+
+settlement_timing:
+  equity: PM
+  etf: PM
+  index: AM
+  notes: "Standard monthly index options (e.g., SPX) are AM-settled; weekly/EOM/daily index options (e.g., SPXW) are PM-settled and should be tracked per contract/root in canonical metadata."
+
+contract_multiplier:
+  mode: fixed
+  default_value: 100
+  source: "OCC standard contract specification (non-standard adjusted contracts carry multiplier from corporate actions/contract metadata)"
+
+currency: USD
+timezone: America/New_York
+trading_calendar: XNYS
+
+expiry_schedule:
+  daily: "Selected index/ETF roots (e.g., SPY, QQQ, SPXW) — TODO-verify exact list supported in MVP"
+  weekly: "Fridays (excluding third Friday standard monthly)"
+  monthly: "Third Friday of the expiration month"
+  holiday_rule: "Preceding business day when Friday is an exchange holiday (TODO-verify any edge cases for Good Friday)"
+
+risk_free_rate_source:
+  name: "US Treasury Par Yield Curve (Daily Treasury Bill / Note rates)"
+  day_count_convention: "ACT/365F"
+  tenors: ["1M", "2M", "3M", "4M", "6M", "1Y", "2Y"]
+  notes: "TODO-verify exact API endpoint (e.g., Treasury.gov XML/CSV or FRED) and whether SOFR is preferred for post-MVP."
+
+dividend_handling:
+  equity: discrete
+  etf: continuous_yield
+  index: continuous_yield
+  notes: "Point-in-time ex-dividend dates and cash amounts for single-stock equities per ADR-002; continuous yield fallback when discrete schedule is unavailable."
+
+data_vendor:
+  primary: "TODO-verify: Pending signed contract per ADR-008 (pattern in ADR-003)"
+  historical_backfill: "TODO-verify: Pending signed contract per ADR-008 (pattern in ADR-003)"
+  corporate_events: "TODO-verify: Pending signed contract per ADR-008 (earnings + dividends; mandatory Check c if Databento path)"
+  status: pending_signup_verification
+  notes: "See ADR-003 (integration pattern) and ADR-008 (named vendor contract). Do not enable production ingest or external user display until written licensing for paying users, delisted underlying coverage, and attribution terms are verified."
+
+data_delay_policy:
+  mode: delayed
+  min_delay_minutes: 15
+  min_lag_days: 0
+  regulatory_basis: "TODO-legal: OPRA delayed-data threshold (typically 15 minutes) / EOD policy for MVP to avoid live display fees; verify exact vendor/OPRA wording."
+  notes: "MVP uses 15-minute delayed or EOD snapshots, not real-time tick streaming."
+
+compliance_profile:
+  jurisdiction: US
+  legal_review_status: TODO-legal
+  disclaimer_text: "TODO-legal: Placeholder — For informational and educational purposes only. Not investment advice, a recommendation, or a solicitation to buy or sell any security or options contract. Historical statistics are not a prediction of future performance. Options trading involves significant risk of loss."
+  banned_phrases:
+    - "buy"
+    - "sell"
+    - "hold"
+    - "guaranteed"
+    - "you should"
+    - "price target"
+    - "sure thing"
+    - "risk-free profit"
+    - "optimal pick"
+    - "recommended trade"
+  required_labels:
+    - "historical, not a prediction"
+    - "analytics and education only"
+  allowed_features:
+    historical_similarity: true
+    option_analyzer: true
+    strategy_comparison: true
+    conditional_scenarios: true
+    portfolio_analytics: true
+    chat_explanations: true
+  notes: "TODO-legal: Confirm whether professional vs. non-professional subscriber self-attestation is required at signup and whether personalized analytics on user-uploaded positions require additional US disclosures."
+
+ticker_format:
+  underlying_pattern: "^[A-Z]{1,5}(\\.[A-Z])?$"
+  option_contract_standard: "OCC 21-character symbol (canonical internal format; vendor prefixes like Massive 'O:' are stripped at adapter boundary)"
+  examples:
+    - "AAPL"
+    - "SPY"
+    - "SPX"
+    - "BRK.B"

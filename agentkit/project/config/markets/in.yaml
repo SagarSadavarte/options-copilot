@@ -1,0 +1,100 @@
+# Market Profile: India (deferred post-MVP; disabled)
+# Schema: agentkit/project/config/markets/market-profile.schema.json
+market_code: in
+name: India Options (NSE F&O)
+enabled: false
+
+exercise_style:
+  equity: european
+  etf: european
+  index: european
+  notes: "NSE F&O index and stock options are European-style (CE/PE in NSE bhavcopy, mapped to canonical call/put inside InMarketDataAdapter)."
+
+settlement_type:
+  equity: physical
+  etf: physical
+  index: cash
+  notes: "NSE single-stock options are physically settled; index options (e.g., NIFTY, BANKNIFTY) are cash-settled. TODO-verify if ETF options are offered on NSE F&O."
+
+settlement_timing:
+  equity: PM
+  etf: PM
+  index: PM
+  notes: "Final settlement based on closing price of the underlying on expiry day (TODO-verify exact NSE closing-price averaging window)."
+
+contract_multiplier:
+  mode: per_underlying_lot_size
+  default_value: null
+  source: "NSE F&O bhavcopy NewBrdLotQty / exchange lot-size master (point-in-time; NSE revises lot sizes periodically)"
+
+currency: INR
+timezone: Asia/Kolkata
+trading_calendar: XNSE
+
+expiry_schedule:
+  daily: null
+  weekly: "Tuesdays for NSE's designated benchmark index weekly contract (NIFTY), effective 2025-09-01 per SEBI circular SEBI/HO/MRD/TPD-1/P/CIR/2025/76 (dated 2025-05-26); prior contracts used Thursdays."
+  monthly: "Last Tuesday of the expiry month for NSE F&O contracts, effective 2025-09-01 (previously last Thursday)."
+  holiday_rule: "Preceding trading day when Tuesday is an exchange holiday (TODO-verify any exceptions)."
+  notes: "Historical backtests spanning before and after 2025-09-01 must respect actual historical expiry dates from bhavcopy rather than applying Tuesday retroactively."
+
+risk_free_rate_source:
+  name: "RBI Treasury Bill / FBIL MIBOR curve"
+  day_count_convention: "ACT/365F"
+  tenors: ["91D", "182D", "364D"]
+  notes: "TODO-verify exact RBI/FBIL series and NSE official convention (fixes legacy/copi.py hardcoded r=0)."
+
+dividend_handling:
+  equity: discrete
+  etf: continuous_yield
+  index: continuous_yield
+  notes: "TODO-verify NSE extraordinary dividend strike-adjustment threshold (typically >= 2% of market value — check current NSE circular)."
+
+data_vendor:
+  primary: "TODO-verify: NSE F&O bhavcopy / licensed NSE data distributor (stub; port parsing from legacy/copi.py into InMarketDataAdapter)"
+  historical_backfill: "TODO-verify: NSE official historical bhavcopy archives"
+  corporate_events: "TODO-verify: NSE corporate actions / announcements feed"
+  status: stub
+  notes: "Adapter stub only; disabled for MVP. Must not scrape or redistribute unlicensed NSE live data."
+
+data_delay_policy:
+  mode: lagged_education
+  min_delay_minutes: 0
+  min_lag_days: 30
+  regulatory_basis: "TODO-legal: SEBI circular dated 8 May 2026, effective 1 July 2026 — minimum 30-day data lag required for education-mode display (verify exact circular number, exemptions, and permitted derived-analytics scope with counsel)."
+  notes: "Enforced strictly at the API/adapter boundary before enabling in.yaml."
+
+compliance_profile:
+  jurisdiction: IN
+  legal_review_status: TODO-legal
+  disclaimer_text: "TODO-legal: Placeholder — For educational purposes only using lagged historical data. Not investment advice, research analyst service, or a recommendation to buy or sell any security or derivative. Historical statistics are not a prediction of future performance. Options trading involves substantial risk of loss."
+  banned_phrases:
+    - "buy"
+    - "sell"
+    - "hold"
+    - "guaranteed"
+    - "you should"
+    - "price target"
+    - "sure shot"
+    - "tip"
+    - "call tip"
+    - "optimal pick"
+  required_labels:
+    - "historical, not a prediction"
+    - "educational use only — lagged data"
+  allowed_features:
+    historical_similarity: true
+    option_analyzer: true
+    strategy_comparison: true
+    conditional_scenarios: true
+    portfolio_analytics: false
+    chat_explanations: true
+  notes: "TODO-legal: portfolio_analytics is disabled by default pending Indian counsel review under SEBI (Investment Advisers / Research Analysts) regulations and the 8 May 2026 circular."
+
+ticker_format:
+  underlying_pattern: "^[A-Z0-9&-]{1,20}$"
+  option_contract_standard: "NSE F&O bhavcopy fields (TckrSymb, XpryDt, StrkPric, OptnTp CE/PE) mapped to canonical contract ID inside InMarketDataAdapter"
+  examples:
+    - "NIFTY"
+    - "BANKNIFTY"
+    - "RELIANCE"

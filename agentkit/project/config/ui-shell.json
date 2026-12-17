@@ -2,12 +2,16 @@
   "enabled": true,
   "framework": "angular",
   "brand": {
-    "badge": "AK",
-    "title": "options-copilot",
+    "badge": "OC",
+    "title": "Options Copilot",
     "accent": "#4F46E5"
   },
   "multiTenant": true,
   "tenantHeader": "X-Tenant-Id",
+  "tenancy": {
+    "model": "organization",
+    "autoCreateSingleMemberOrg": true
+  },
   "auth": {
     "loginUrl": "/identity-service/auth/token",
     "adminLoginUrl": "/platform-identity-service/platform/auth/login",

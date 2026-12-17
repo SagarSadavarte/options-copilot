@@ -22,7 +22,9 @@ version: 0.1
 - **Launch market:** United States (`us`). Canada (`ca`) and India (`in`) follow later strictly through configuration and market adapters, with **no core code changes** (see [ADR-001](adr/ADR-001-market-agnostic-core.md)).
 - **Planned pricing tiers (post-MVP):** Free $0 (5 analyses/day) · Pro $29 · Power $99 · Professional $299.
 
-## MVP Scope (90 Days)
+## First-Release Scope — "MVP" (90 Days, `M00–M05`)
+
+> **Definition of "MVP":** In this repository, **"MVP" means first-release scope (`M00–M05`) only — never reduced engineering quality.** We build **production-grade from day one** (`stage: production`; see [ADR-005](adr/ADR-005-production-grade-from-day-one.md)). Agents must never introduce "temporary MVP shortcuts." Only pure capacity items (replica counts, Kubernetes/AKS, Kafka broker, multi-region, read replicas, TimescaleDB) are scaled later.
 
 - **Success metric (90 days):** 50–100 active users and a paid-conversion test within 90 days.
 
@@ -45,30 +47,41 @@ version: 0.1
 ## Architecture Overview
 
 - **Market-agnostic core (Ports & Adapters):** All pricing, Greeks, IV solving, IV Rank/Percentile, liquidity/quality scoring, historical similarity, strategy comparison, portfolio exposure, agents, and the compliance guardrail engine live in a shared, market-agnostic core operating strictly on a canonical internal data model. Adding a market requires only a market profile YAML (`agentkit/project/config/markets/<code>.yaml`) and a `MarketDataAdapter` implementation.
-- **Proposed stack (to be confirmed in planned `ADR-002`):**
-  - Backend / analytics & quant services: **Python 3.12 + FastAPI** (`py_vollib` (European) + American pricing library per `ADR-002`, `pandas`, `numpy`)
-  - Similarity store & relational database: **PostgreSQL + pgvector**
-  - Frontend: **Angular** using the AgentKit Dashboard Shell pack (`agentkit/project/config/ui-shell.json`, enabled)
-  - Messaging: **None** for MVP (no Kafka / transactional outbox)
-- **Multi-tenancy decision:** One auto-created personal tenant per user for MVP (`CR-TENANT-001` and `CR-RAG-001` remain enabled). Organization / white-label multi-tenancy is deferred to production.
+- **Production stack (see [ADR-002](adr/ADR-002-stack-pricing-and-standard-overrides.md) and [ADR-005](adr/ADR-005-production-grade-from-day-one.md)):**
+  - Backend / analytics & quant services: **Python 3.12 + FastAPI modular monolith** with enforced module boundaries (`import-linter`), `py_vollib` (European) + `QuantLib` (American pricing per `ADR-002`), `pandas`, `numpy`
+  - Similarity store & relational database: **PostgreSQL 16 + `pgvector`**
+  - Cache / rate limiting / sessions: **Redis**
+  - Identity & access: **Microsoft Entra External ID** + RBAC and entitlements ([ADR-006](adr/ADR-006-identity-provider.md))
+  - LLM & AI gateway: Provider-agnostic `LLMProvider` port behind an internal AI gateway (**Azure OpenAI** default candidate; no-training/data-retention controls; prompt/model versioning — [ADR-007](adr/ADR-007-llm-provider-and-ai-gateway.md))
+  - Frontend: **Angular** using the AgentKit Dashboard Shell pack (`agentkit/project/config/ui-shell.json`, enabled, `multiTenant: true`)
+  - Messaging & events: **PostgreSQL transactional outbox** from day one (`CR-OUTBOX-001` and `CR-EDA-001` enabled); Kafka broker is a scale-later configuration change, not a redesign
+  - Infrastructure & deployment: **Terraform IaC**, deploying to **Azure Container Apps** with a clean scale-later path to **AKS**
+  - Observability & quality gates: **OpenTelemetry** + **SonarQube**, security scans, and contract tests in CI
+- **Multi-tenancy decision & tenant-resolution rule:** **Organization-based tenants from day one** (`CR-TENANT-001` and `CR-RAG-001` enabled). Each retail user receives an **auto-created single-member organization** at signup; teams and white-label deployments are enabled through configuration, not a schema redesign.
+  - **Tenant-resolution rule:** IdP **token claims are authoritative** for the user's authorized org(s) and roles. The `X-Tenant-Id` header selects **only** among the organizations in the token claims (it never grants access). Any mismatch returns **`403 Forbidden` + an immutable audit log entry**. **PostgreSQL RLS** is enforced as **defense-in-depth**. Every module handling tenant data must include **cross-tenant acceptance tests** (API header-spoof `403` + audit + DB/RLS).
 - **Agents & platform decision:** Build **`M00-platform`** before `M01-historical-similarity`. `M00-platform` includes **only**: market profile loader, canonical data model, `MarketDataAdapter` port + `us` adapter, pricing/Greeks/IV engine, the **Compliance** agent (final reviewer; no AI-generated output reaches the user unreviewed), and agent orchestration plumbing. The **Historical** agent ships with `M01`; **Market**, **Volatility**, **Portfolio**, and **Education** agents ship with the modules that need them (`M02+`). Deterministic engines calculate; AI explains — the LLM never computes numbers (`CR-AI-001`).
 - **Legacy reference prototypes:** `legacy/copi.py` and `legacy/simulated_trades.py` are **read-only reference files**, never imported into production code. Reuse decisions and known bugs will be recorded in planned `ADR-004`.
 - Architecture docs: `agentkit/project/architecture/`
 - Architecture Decision Records:
   - [ADR-001: Market-Agnostic Core with Configurable Market Adapters](adr/ADR-001-market-agnostic-core.md) — `Accepted`
-  - `ADR-002`: Proposed Stack, American Pricing Implementation & Core Standard Overrides (Python/FastAPI vs. Java/Spring defaults; `QuantLib` vs. binomial/Bjerksund-Stensland & dividend inputs) — *Planned*
-  - `ADR-003`: US MVP Market Data Vendor Selection (Polygon vs. Tradier vs. Databento) — *Planned*
-  - `ADR-004`: Legacy Prototype Reuse & Known Issues (`copi.py`, `simulated_trades.py`) — *Planned*
+  - [ADR-002: Production Stack, American Pricing Library, and Core Standard Overrides](adr/ADR-002-stack-pricing-and-standard-overrides.md) — `Proposed`
+  - [ADR-003: US Market Data Integration Pattern (First Release)](adr/ADR-003-us-market-data-vendor.md) — `Proposed`
+  - [ADR-004: Legacy Prototype Reuse and Known-Issues Disposition](adr/ADR-004-legacy-prototype-reuse.md) — `Proposed`
+  - [ADR-005: Production-Grade from Day One](adr/ADR-005-production-grade-from-day-one.md) — `Proposed`
+  - [ADR-006: Identity Provider (Microsoft Entra External ID)](adr/ADR-006-identity-provider.md) — `Proposed`
+  - [ADR-007: LLM Provider and AI Gateway](adr/ADR-007-llm-provider-and-ai-gateway.md) — `Proposed`
+  - [ADR-008: US Vendor Contract Selection](adr/ADR-008-us-vendor-contract.md) — `Proposed` *(pending quotes & written licensing)*
 
 ## Security & Compliance Invariants
 
-- **No hardcoded secrets, keys, tokens, or credentials** (`CR-SEC-002`).
+- **No hardcoded secrets, keys, tokens, or credentials** (`CR-SEC-002`); all runtime secrets are managed via a dedicated secrets vault (e.g., Azure Key Vault).
+- **AI & compliance audit log:** Every AI-generated output and every Compliance guardrail decision (model ID, prompt version, input hash/references, deterministic payload reference, verdict, market profile version, timestamp, org/tenant ID) is recorded in an immutable audit log (`CR-AI-001`).
 - **Deterministic authority (`CR-AI-001`):** Deterministic domain engines compute all numbers (Greeks, IV, scores, win rates, drawdowns, P&L). LLMs only explain structured deterministic outputs and never calculate figures or bypass compliance checks.
 - **Mandatory Compliance gate:** Every user-facing explanation/output passes through the shared Compliance guardrail engine configured with the active market's `compliance_profile` (banned phrases, disclaimer text, allowed features).
 - **Legal wording status:** All market-specific disclaimer and compliance text is placeholder until reviewed and confirmed with counsel (marked `TODO-legal`).
 - **Market access gating:** Access to market data, analytics, and endpoints is strictly gated to markets marked `enabled: true` in their market profile config.
 - **Vendor display & redistribution licensing:** All market data display, caching, retention, and redistribution must respect the active data vendor's licensing terms.
-- **Personal data protection:** Uploaded portfolios and trade journals are treated as tenant-isolated, encrypted, user-deletable personal data (`CR-TENANT-001`).
+- **Personal data protection & cross-tenant isolation:** Uploaded portfolios and trade journals are tenant-isolated, encrypted, user-deletable personal data (`CR-TENANT-001`). Token claims are authoritative; `X-Tenant-Id` only selects among token orgs (mismatch → `403` + audit); PostgreSQL RLS enforces defense-in-depth, verified by cross-tenant acceptance tests.
 - **Data delay enforcement:** Market-level `data_delay_policy` is enforced by config (e.g., India `in` requires a minimum 30-day data lag for any education-mode display).
 - **No look-ahead bias / reproducibility:** Historical similarity and backtest computations must use point-in-time data only, handle survivorship, seed randomness, and version feature definitions.
 - **Spec-Driven Development hard gate (`CR-SDD-001`):** No production code is written until `requirements.md`, `design.md`, and `tasks.md` for the module all have `status: Approved` (human-only).
@@ -78,7 +91,7 @@ version: 0.1
 - **Current phase:** Project kickoff & architecture foundation (Step 0/1 complete; awaiting human review of `BASELINE.md`, `project.yaml`, and `ADR-001`).
 - **Ordered next steps (pending approval):**
   1. Approve `ADR-001` (`status: Accepted`) and review `project.yaml`; keep `BASELINE.md` `locked: false` until `M00-platform` specs are approved.
-  2. Complete planned kickoff ADRs (`ADR-002`, `ADR-003`, `ADR-004`).
+  2. Complete and approve kickoff ADRs (`ADR-002`–`ADR-007`; `ADR-008` remains `Proposed` until vendor quotes and written licensing are received).
   3. Specify and build **`M00-platform`** (market profile loader, canonical data model, `MarketDataAdapter` port + `us` adapter, pricing/Greeks/IV engine, Compliance agent, and agent orchestration plumbing) via `/spec-new` → `/spec-design` → `/spec-tasks` (stopping for human approval at each gate). Once `M00-platform` specs are approved, lock `BASELINE.md`.
   4. Specify and build **`M01-historical-similarity`** (including the Historical agent) via `/spec-new` → `/spec-design` → `/spec-tasks`.
   5. Subsequent MVP modules (`M02+`): Option Analyzer, Strategy Comparison (including conditional scenario analysis), Portfolio Exposure Analytics, and Chat Explanations (shipping the Market, Volatility, Portfolio, and Education agents with the modules that need them).

@@ -7,7 +7,7 @@ agentkit_version: 1.4.0
 
 # Archetype & delivery stage
 profile: fullstack          # fullstack | backend-api | frontend | ai-service | cli | library
-stage: mvp                  # mvp | production (see core/workflows/sdd-lifecycle.md)
+stage: production           # mvp | production — production-grade from day one (see ADR-005); "MVP" means first-release scope (M00-M05) only, not reduced quality
 
 # Top-level repository layout.
 # Mark unused areas as "not_applicable" with a short comment explaining why.
@@ -18,17 +18,24 @@ layout:
   contracts: contracts/
   legacy: legacy/           # Read-only reference prototypes (copi.py, simulated_trades.py); never imported by production code
 
-# Proposed stack — to be formally confirmed in planned ADR-002 (along with Python/FastAPI overrides of Java/Spring core standard examples).
+# Production stack — confirmed in ADR-002 (along with Python/FastAPI overrides of Java/Spring core standard examples).
 stack:
   language: Python 3.12 / TypeScript
-  backend_framework: FastAPI
+  backend_framework: FastAPI (modular monolith with enforced boundaries)
   frontend: Angular (AgentKit Dashboard Shell pack; ui-shell.json enabled)
-  database: PostgreSQL + pgvector
-  messaging: none           # No Kafka or message broker in MVP
+  database: PostgreSQL 16 + pgvector
+  cache: Redis
+  identity: Microsoft Entra External ID (ADR-006)
+  ai_gateway: Internal LLMProvider port + AI gateway; Azure OpenAI default candidate (ADR-007)
+  messaging: PostgreSQL transactional outbox (CR-OUTBOX-001 / CR-EDA-001; Kafka broker is a scale-later config switch)
+  observability: OpenTelemetry
+  quality_gate: SonarQube
+  iac: Terraform (Azure Container Apps; AKS scale-later path)
   build: uv / npm
 
 commands:
-  # TODO: Confirm exact commands once backend/ and frontend/ are initialized in M00/M01.
+  # TODO: Confirm exact build/test/lint commands once backend/ and frontend/ are initialized in M00/M01.
+  validate: ".\\agentkit\\core\\scripts\\validate.ps1; if ($LASTEXITCODE -eq 0) { python .\\agentkit\\project\\scripts\\validate_markets.py }"
   build: "TODO: set build command (e.g. uv sync --frozen && npm --prefix frontend run build)"
   test: "TODO: set unit test command (e.g. uv run pytest && npm --prefix frontend test)"
   integration_test: "TODO: set integration test command"
@@ -40,6 +47,7 @@ commands:
 standards:
   enabled:
     - core/standards/standard-rest-api.md
+    - core/standards/standard-events.md
     - core/standards/standard-postgresql.md
     - core/standards/standard-database-security.md
     - core/standards/standard-angular.md
@@ -48,13 +56,15 @@ standards:
     - core/standards/standard-api-security.md
     - core/standards/standard-security.md
     - core/standards/standard-testing.md
+    - core/standards/standard-observability.md
+    - core/standards/standard-sonarqube.md
     - core/standards/standard-documentation.md
     - core/standards/standard-git.md
-  # Note: standard-java.md, standard-spring-boot.md, standard-kafka.md, standard-events.md,
-  # and standard-mfe.md are intentionally omitted for MVP.
-  # Java/Spring tooling assumptions inside enabled standards (e.g. JUnit/ArchUnit/Pact in
-  # standard-testing.md, Javadoc in standard-documentation.md) will be mapped to Python/FastAPI
-  # equivalents in planned ADR-002 rather than silently ignored.
+  # Note: standard-java.md and standard-spring-boot.md are omitted (Python/FastAPI backend).
+  # standard-kafka.md is omitted only until the Kafka broker is enabled as a scale-later capacity/config switch
+  # (CR-OUTBOX-001 and CR-EDA-001 are active from day one via PostgreSQL transactional outbox).
+  # Java/Spring tooling assumptions inside enabled standards are mapped to Python/FastAPI
+  # equivalents in ADR-002 rather than silently ignored.
 
 personas:
   base: core/personas/persona-base.md
@@ -74,13 +84,12 @@ rules:
   # Declare conditional core rules that do not apply to this repository (reason is required).
   # Non-negotiable universal rules (CR-SEC-001, CR-SEC-002, CR-SDD-001, CR-SCOPE-001,
   # CR-VERIFY-001, CR-TDD-001, CR-TDD-002, CR-GIT-001, CR-DEP-001) may NEVER be disabled.
-  not_applicable:
-    - id: CR-OUTBOX-001
-      reason: "MVP has no message broker (no Kafka/RabbitMQ) and publishes no external domain events; uses synchronous REST APIs and local PostgreSQL transactions only."
-    - id: CR-EDA-001
-      reason: "MVP does not use event-driven messaging or external event envelopes; revisit only if asynchronous cross-service event consumers are added."
-  # Decision: CR-TENANT-001 and CR-RAG-001 remain enabled. MVP uses one auto-created personal tenant per user;
-  # org/white-label multi-tenancy is deferred to production.
+  not_applicable: []
+  # All conditional core rules (including CR-OUTBOX-001, CR-EDA-001, CR-TENANT-001, CR-RAG-001)
+  # are ENABLED from day one (production-grade; see ADR-005).
+  # - Transactional outbox runs in PostgreSQL 16; Kafka broker is a scale-later configuration switch.
+  # - Tenancy is organization-based from day one (each retail user gets an auto-created single-member org;
+  #   teams and white-label are configuration, not a redesign).
 
 locked_paths:
   - agentkit/project/architecture/**

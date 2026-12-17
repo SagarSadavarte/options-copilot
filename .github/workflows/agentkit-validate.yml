@@ -14,3 +14,14 @@ jobs:
 
       - name: Validate AgentKit specs, config, links, and secrets
         run: bash ./agentkit/core/scripts/validate.sh
+
+      - name: Set up Python for market profile schema validation
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install market validator dependencies
+        run: python -m pip install --quiet pyyaml jsonschema
+
+      - name: Validate market profile YAMLs against JSON Schema
+        run: python ./agentkit/project/scripts/validate_markets.py

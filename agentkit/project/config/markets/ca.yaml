@@ -1,0 +1,95 @@
+# Market Profile: Canada (deferred post-MVP; disabled)
+# Schema: agentkit/project/config/markets/market-profile.schema.json
+market_code: ca
+name: Canada Options (Montréal Exchange / TMX)
+enabled: false
+
+exercise_style:
+  equity: american
+  etf: american
+  index: european
+  notes: "Verified for MX: ETF/equity options (e.g., XIU) are American-style; SXO (S&P/TSX 60 Index) options are European-style."
+
+settlement_type:
+  equity: physical
+  etf: physical
+  index: cash
+
+settlement_timing:
+  equity: PM
+  etf: PM
+  index: AM
+  notes: "SXO is AM-settled (official opening level of S&P/TSX 60 on expiration day); standard equity/ETF options are PM/close-based. TODO-verify any other MX index products."
+
+contract_multiplier:
+  mode: fixed
+  default_value: 100
+  source: "CDCC / Montréal Exchange standard contract specification (TODO-verify exceptions and SXO multiplier)"
+
+currency: CAD
+timezone: America/Toronto
+trading_calendar: XTSE
+# Note: MX derivatives trading calendar (XMOD) should be checked against XTSE for any Quebec-specific holiday differences (TODO-verify).
+
+expiry_schedule:
+  daily: null
+  weekly: "Fridays (selected classes — TODO-verify MX weekly options eligibility)"
+  monthly: "Third Friday of the expiration month (TODO-verify)"
+  holiday_rule: "Preceding business day when Friday is an exchange holiday (TODO-verify)"
+
+risk_free_rate_source:
+  name: "Bank of Canada Treasury Bill yields / CORRA"
+  day_count_convention: "ACT/365F"
+  tenors: ["1M", "3M", "6M", "1Y"]
+  notes: "TODO-verify exact Bank of Canada Valet API series IDs and preferred curve."
+
+dividend_handling:
+  equity: discrete
+  etf: continuous_yield
+  index: continuous_yield
+  notes: "Point-in-time discrete dividends for single-stock equities; continuous yield for ETFs/indices."
+
+data_vendor:
+  primary: "TODO-verify: TMX / Montréal Exchange licensed vendor (stub)"
+  historical_backfill: null
+  corporate_events: null
+  status: stub
+  notes: "Adapter stub only; disabled for MVP."
+
+data_delay_policy:
+  mode: delayed
+  min_delay_minutes: 15
+  min_lag_days: 0
+  regulatory_basis: "TODO-legal: Verify TMX / Montréal Exchange delayed-data threshold and redistribution terms for Canadian retail/non-professional display."
+
+compliance_profile:
+  jurisdiction: CA
+  legal_review_status: TODO-legal
+  disclaimer_text: "TODO-legal: Placeholder — For informational and educational purposes only. Not financial or investment advice, and not a recommendation to buy or sell any security or derivative. Historical statistics are not a prediction of future performance. Options trading involves significant risk of loss."
+  banned_phrases:
+    - "buy"
+    - "sell"
+    - "hold"
+    - "guaranteed"
+    - "you should"
+    - "price target"
+    - "optimal pick"
+  required_labels:
+    - "historical, not a prediction"
+    - "analytics and education only"
+  allowed_features:
+    historical_similarity: true
+    option_analyzer: true
+    strategy_comparison: true
+    conditional_scenarios: true
+    portfolio_analytics: false
+    chat_explanations: true
+  notes: "TODO-legal: Confirm CIRO / provincial securities regulator rules (and Quebec French-language requirements) before enabling CA or toggling portfolio_analytics on."
+
+ticker_format:
+  underlying_pattern: "^[A-Z0-9]{1,6}(\\.[A-Z])?(\\.TO|\\.V)?$"
+  option_contract_standard: "TODO-verify: MX/CDCC canonical option symbol convention (strip vendor suffixes like '.TO' inside CaMarketDataAdapter)"
+  examples:
+    - "RY"
+    - "XIU"
+    - "SXO"
