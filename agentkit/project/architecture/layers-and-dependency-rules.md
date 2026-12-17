@@ -73,6 +73,7 @@ Configured in `backend/pyproject.toml` under `[tool.importlinter]` and executed 
 | # | Contract Name | Type | Rule |
 |---|---|---|---|
 | 1 | `Core has no outward dependencies` | `forbidden` | `options_copilot.core` **must not** import `bootstrap`, `adapters`, `api`, `application`, `ai`, `compliance`, `engines`, `fastapi`, `sqlalchemy`, `redis`, `openai`, `QuantLib`, `py_vollib`, or `legacy`. |
+| 1b | `Only core.config imports yaml or jsonschema` | `forbidden` | `options_copilot.core.canonical`, `options_copilot.core.ports`, and `options_copilot.core.errors` **must not** import `yaml` or `jsonschema`. (`core/config/` is the only `core/` subpackage permitted to import `yaml`/`jsonschema` and perform startup-only file I/O.) |
 | 2 | `Engines stay deterministic and pure` | `forbidden` | `options_copilot.engines` **must not** import `bootstrap`, `adapters`, `api`, `ai`, `fastapi`, `sqlalchemy`, `redis`, `openai`, `httpx`, `requests`, or `legacy`. |
 | 3 | `Compliance is isolated from vendor SDKs and API` | `forbidden` | `options_copilot.compliance` **must not** import `bootstrap`, `adapters`, `api`, `fastapi`, `sqlalchemy`, `openai`, or `legacy`. |
 | 4 | `AI & agents never import vendor SDKs directly` | `forbidden` | `options_copilot.ai` **must not** import `bootstrap`, `adapters`, `openai`, `azure`, `httpx`, `requests`, `fastapi`, or `legacy`. (All LLM calls go through `core.ports.LLMProvider`.) |

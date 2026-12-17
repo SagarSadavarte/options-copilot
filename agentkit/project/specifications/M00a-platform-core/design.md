@@ -1,11 +1,11 @@
 ---
-status: Approved # Draft | In Review | Approved (Human only)
+status: In Review # Draft | In Review | Approved (Human only)
 module: M00a-platform-core
 owner: Sagar Sadavarte
-version: 0.3.3
+version: 0.3.4
 requirements_version: 0.2.1
-approved_by: "Sagar Sadavarte"
-approved_at: "2026-12-17"
+approved_by: ""
+approved_at: ""
 ---
 # Design: `M00a-platform-core`
 
@@ -32,7 +32,7 @@ approved_at: "2026-12-17"
     └── backend-ci.yml                   # Minimal CI: lint-imports, ruff, mypy, pytest (testcontainers); full CI in M00e
 
 backend/
-├── pyproject.toml                       # uv deps, ruff, mypy, pytest, [tool.importlinter] contracts 1–8 (incl. 7b)
+├── pyproject.toml                       # uv deps, ruff, mypy, pytest, [tool.importlinter] contracts 1–8 (incl. 1b, 7b)
 ├── alembic.ini
 ├── migrations/
 │   ├── env.py
@@ -65,7 +65,7 @@ backend/
 │       │   │   ├── market_data.py
 │       │   │   ├── persistence.py
 │       │   │   └── messaging.py
-│       │   ├── config/                  # MarketProfile model, loader, gate
+│       │   ├── config/                  # MarketProfile model, loader, gate (ONLY core subpackage permitted to import yaml/jsonschema & perform startup-only file I/O; enforced by contract 1b)
 │       │   │   ├── __init__.py
 │       │   │   ├── market_profile.py
 │       │   │   ├── loader.py
@@ -303,6 +303,7 @@ flowchart TD
   IsLive -->|Yes| Ok
 ```
 
+- **Environment visibility (`APP_ENV`):** `staging` follows `dev` visibility rules (`go_live: false` is allowed while `enabled: true`), per [deployment.md](../../architecture/deployment.md). Only `prod` requires `go_live: true` (and `effective_date <=` market-local date). Unknown or empty `APP_ENV` values fail closed with `ConfigurationError`.
 - **Readiness gate (`GET /health/ready`):** Returns `503 Service Unavailable` if any of:
   1. `db.ping()` fails,
   2. `redis.ping()` fails,
@@ -1000,6 +1001,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE app_schema_owner IN SCHEMA system
 | `redis`                                                                                                                                                                                                | `>=5.2,<6.0`          | Redis cache & rate limiter                           | MIT                    | Core stack (`ADR-002`)                                                  |
 | `pyyaml`                                                                                                                                                                                               | `>=6.0,<7.0`          | Market profile YAML parsing                          | MIT                    | Config loader                                                             |
 | `jsonschema`                                                                                                                                                                                           | `>=4.23,<5.0`         | Draft 2020-12 schema validation                      | MIT                    | Config loader                                                             |
+| `tzdata`                                                                                                                                                                                               | `>=2024.1`            | IANA timezone database for `zoneinfo.ZoneInfo`       | Apache-2.0             | Unconditional (all platforms): Windows dev + slim/distroless containers lack IANA tzdb |
 | `opentelemetry-api` / `sdk` / `exporter-otlp`                                                                                                                                                      | `>=1.28,<2.0`         | Traces, metrics, OTLP export                         | Apache-2.0             | `ADR-002` / `standard-observability.md`                               |
 | `opentelemetry-instrumentation-fastapi` / `sqlalchemy` / `redis`                                                                                                                                   | `>=0.49b0,<1.0`       | Auto-instrumentation (matches OTel API 1.28+ line)   | Apache-2.0             | `ADR-002` / `standard-observability.md`                               |
 | `structlog`                                                                                                                                                                                            | `>=24.4,<26.0`        | Structured JSON logging + redaction                  | MIT / Apache-2.0       | `standard-observability.md`                                             |
@@ -1037,3 +1039,4 @@ ALTER DEFAULT PRIVILEGES FOR ROLE app_schema_owner IN SCHEMA system
 | 0.3.1   | 2026-12-17 | Antigravity (amendment for Sagar Sadavarte) | Set `requirements_version: 0.2.1`, added `.github/workflows/backend-ci.yml` to §3 and `AC-016` to §13; set `status: In Review`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | 0.3.2   | 2026-12-17 | Antigravity (amendment for Sagar Sadavarte) | Fixed §14 OTel instrumentation version range to `>=0.49b0,<1.0` (matching OTel API `1.28+` line); added `import-linter` contract `7b` (`adapters` depends only on `core`) to §3 and `layers-and-dependency-rules.md`; set `status: In Review`                                                                                                                                                                                                                                                                                                                                                                     |
 | 0.3.3   | 2026-12-17 | Antigravity (amendment for Sagar Sadavarte) | Core hardening pass: `MarketDataAdapter` historical underlying methods take `underlying_id: UUID` and added `resolve_underlying(...)` (`get_latest_chain` keeps ticker); added `append/get_*_as_of` for corporate actions and risk-free curves on `MarketDataRepository`; added `AuditCategory` and `CorporateActionType` enums to §3; deep-frozen/hashable models, UTC offset 0 & domain field validations; set `status: In Review`                                                                                                                                                                             |
+| 0.3.4   | 2026-12-17 | Antigravity (amendment for Sagar Sadavarte) | Added `tzdata>=2024.1` (unconditional, Apache-2.0) to §14 for Windows + slim/distroless containers; scoped `yaml`/`jsonschema` & startup-only file I/O in `core/` exclusively to `core/config/` via contract `1b` in §3 and `layers-and-dependency-rules.md`; explicitly documented in §6 that `staging` follows `dev` visibility rules; set `status: In Review` |
