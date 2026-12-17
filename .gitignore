@@ -1,0 +1,27 @@
+# Build outputs
+target/
+node_modules/
+dist/
+build/
+.angular/
+
+# Local secrets & environment
+.env
+.env.local
+.env.*.local
+infra/.env
+
+# IDE & OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# AgentKit backups
+.agentkit-backup/

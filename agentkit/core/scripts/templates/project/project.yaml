@@ -1,0 +1,72 @@
+# AgentKit project configuration
+# Authoritative state: agentkit/project/BASELINE.md
+name: <project-name>
+description: <short project description>
+version: 0.1.0
+agentkit_version: 1.4.0
+
+# Archetype & delivery stage
+profile: fullstack          # fullstack | backend-api | frontend | ai-service | cli | library
+stage: mvp                  # mvp | production (see core/workflows/sdd-lifecycle.md)
+
+# Top-level repository layout.
+# Mark unused areas as "not_applicable" with a short comment explaining why.
+layout:
+  backend: backend/
+  frontend: frontend/
+  infra: infra/
+  contracts: contracts/
+
+stack:
+  language: <e.g. Java 21 / TypeScript / Python 3.12>
+  backend_framework: <e.g. Spring Boot 3.x / FastAPI / Express / none>
+  frontend: <e.g. Angular / React / none>
+  database: <e.g. PostgreSQL / none>
+  messaging: <e.g. Apache Kafka / none>
+  build: <e.g. Maven / Gradle / npm / uv>
+
+commands:
+  # TODO: Replace with exact commands for this repository.
+  build: "<build command>"
+  test: "<unit test command>"
+  integration_test: "<integration test command>"
+  lint: "<lint command>"
+  format: "<format command>"
+  format_check: "<format check command>"
+  run: "<local run command>"
+
+standards:
+  enabled:
+    # TODO: Enable standards from agentkit/core/standards/
+    - core/standards/standard-testing.md
+    - core/standards/standard-security.md
+    - core/standards/standard-documentation.md
+
+personas:
+  base: core/personas/persona-base.md
+  active:
+    - core/personas/persona-product-owner.md
+    - core/personas/persona-ddd-architect.md
+    - core/personas/persona-security-engineer.md
+
+rules:
+  core: core/rules/
+  project: project/rules/
+  # Declare conditional core rules that do not apply to this repository (reason is required).
+  # Non-negotiable universal rules (CR-SEC-001, CR-SEC-002, CR-SDD-001, CR-SCOPE-001,
+  # CR-VERIFY-001, CR-TDD-001, CR-TDD-002, CR-GIT-001, CR-DEP-001) may NEVER be disabled.
+  not_applicable: []
+  # Example:
+  # not_applicable:
+  #   - id: CR-TENANT-001
+  #     reason: "Single-tenant internal tool"
+  #   - id: CR-RAG-001
+  #     reason: "No LLM/RAG pipeline in this repository"
+
+locked_paths:
+  - agentkit/project/architecture/**
+  - agentkit/project/BASELINE.md
+
+modules:
+  # TODO: Register modules as they are planned.
+  # - { id: M01, name: Example Module, path: specifications/M01-example, status: "Not Started" }
