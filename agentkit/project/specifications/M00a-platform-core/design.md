@@ -1,11 +1,11 @@
 ---
-status: In Review # Draft | In Review | Approved (Human only)
+status: Approved # Draft | In Review | Approved (Human only)
 module: M00a-platform-core
 owner: Sagar Sadavarte
 version: 0.3.1
 requirements_version: 0.2.1
-approved_by: ""
-approved_at: ""
+approved_by: "Sagar Sadavarte"
+approved_at: "2026-12-17"
 ---
 # Design: `M00a-platform-core`
 
@@ -449,6 +449,7 @@ All migrations run asynchronously via `async_engine_from_config` + `connection.r
 > **Login membership (`M00e`):** In `M00e`, Terraform provisions per-workload login identities (Azure Managed Identities or Key Vault-backed `LOGIN INHERIT` roles: `svc_api_login`, `svc_worker_login`, `svc_relay_login`) and grants each membership in its corresponding group role (`GRANT app_api TO svc_api_login;`). Because both the group role and login role have `INHERIT`, application code connects directly as the login identity and **never** uses `SET ROLE`.
 
 ### Migration `0001_schemas_and_roles.py`
+
 ```sql
 CREATE SCHEMA IF NOT EXISTS shared;
 CREATE SCHEMA IF NOT EXISTS system;
@@ -485,6 +486,7 @@ ALTER ROLE app_relay SET idle_in_transaction_session_timeout = '15s';
 ```
 
 ### Migration `0002_shared_canonical_tables.py`
+
 ```sql
 -- 1. Reference entities (lifecycle-column-only UPDATE via grant + trigger)
 CREATE TABLE shared.underlyings (
@@ -636,6 +638,7 @@ CREATE TABLE shared.risk_free_curves (
 ```
 
 ### Migration `0003_system_outbox_dedupe_audit.py`
+
 ```sql
 CREATE TABLE system.outbox_events (
   event_id            UUID PRIMARY KEY,
@@ -701,6 +704,7 @@ CREATE INDEX idx_audit_log_feature_version
 ```
 
 ### Migration `0004_lifecycle_triggers_and_partitions.py`
+
 *(PostgreSQL 16 includes `pg_catalog.gen_random_uuid()` natively — **`pgcrypto` is dropped**. All `SECURITY DEFINER` functions put `pg_catalog` **first** in `search_path` and are owned by the `NOLOGIN` role `app_schema_owner`.)*
 
 ```sql
@@ -823,6 +827,7 @@ SELECT system.ensure_monthly_partitions(CURRENT_DATE, 3);
 ```
 
 ### Migration `0005_grants_and_permissions.py`
+
 ```sql
 -- Schema usage
 GRANT USAGE ON SCHEMA shared TO app_api, app_worker;
@@ -897,6 +902,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE app_schema_owner IN SCHEMA system
     AND c.relname ~ '^[a-z_]+_[0-9]{4}_[0-9]{2}$'
     AND to_date(right(c.relname, 7), 'YYYY_MM') > date_trunc('month', :ref_date::date)::date;
   ```
+
   - `count >= 2` is required for both `shared.chain_snapshots` and `system.audit_log` (else `GET /health/ready` returns `503`).
 
 ## 10. Outbox Relay Loop Specification
@@ -910,6 +916,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE app_schema_owner IN SCHEMA system
     SET LOCAL statement_timeout = '10s';
     SET LOCAL idle_in_transaction_session_timeout = '15s';
     ```
+
     *(Required because PostgreSQL does not inherit `ALTER ROLE ... SET` from a `NOLOGIN` group role onto member login roles; `M00e` also sets these same defaults on `svc_relay_login`.)*
   - **Invariant:** `publish_timeout < lock_timeout < idle_in_transaction_session_timeout`, validated at startup in `settings.py` so a stalled downstream publisher is cancelled and retried before Postgres terminates the transaction or holds a lock too long.
 - **Backoff formula** (after failure on attempt `k = attempts + 1`, where `k < max_attempts`):
@@ -953,41 +960,41 @@ ALTER DEFAULT PRIVILEGES FOR ROLE app_schema_owner IN SCHEMA system
 
 ## 13. Testing Strategy (AC → Test File Mapping)
 
-| AC | Type | Test File (`backend/tests/...`) | What It Verifies |
-|---|---|---|---|
-| `AC-001` | Architecture | `architecture/test_import_boundaries.py` + `lint-imports` | All 8 `import-linter` contracts + AST contract #9 pass on empty skeleton; `india` pkg has `market_code="in"`. |
-| `AC-002` | Architecture (neg) | `architecture/test_import_boundaries.py` | Temporary violating import (`api -> adapters`, `core -> fastapi`, market-code literal) fails with non-zero exit code. |
-| `AC-003` | Architecture | `architecture/test_synthetic_market_xx.py` | Contract #10: loads synthetic `xx.yaml` + in-memory adapter via `bootstrap/` with zero core edits. |
-| `AC-004` | Unit | `unit/test_market_profile_loader.py` | Loads `us.yaml` (`enabled=true, go_live=false`) in `dev` into typed `MarketProfile`. |
-| `AC-005` | Unit (neg) | `unit/test_market_profile_loader.py` | Fails startup on `market_code != filename`, `enabled=false + go_live=true`, `TODO-legal` with `go_live=true`, unapproved `legal_review_status`. |
-| `AC-006` | Integration | `integration/test_markets_api.py` | `GET /api/v1/markets` filtering and **identical `404`** for unknown, disabled, and non-live (`prod`) markets. |
-| `AC-007` | Unit | `unit/test_market_adapters.py` | `UsMarketDataAdapter` fixture maps to canonical models (no vendor keys); `CaMarketDataAdapter` & `IndiaMarketDataAdapter` raise `NotImplementedError`. |
-| `AC-008` | Integration | `integration/test_chain_snapshots_pit.py`, `integration/test_corporate_events_and_dividends_pit.py` | `DISTINCT ON` `as_of` read across 2 revisions with `cutoff` before rev1, between rev1/rev2, and after rev2; **earnings date moved after and before `cutoff`** (and `cancelled` status) on `corporate_events` and `dividends` revisions. |
-| `AC-009` | Integration | `integration/test_pit_immutability_and_lifecycle.py` | `UPDATE`/`DELETE` denied (`42501`) on **all 5 PIT tables**; duplicate `(natural_key, known_at_ts_utc)` rejected (`23505`); lifecycle-only `UPDATE` succeeds on `underlyings`/`option_contracts` + writes `*_lifecycle_history`; immutable column or non-increasing `known_at_ts_utc` rejected; **`app_worker` (and `app_api`) cannot `INSERT`/`UPDATE`/`DELETE` into `*_lifecycle_history` directly (`42501`)**. |
-| `AC-010` | Integration | `integration/test_outbox_atomicity.py` | Commit persists domain + outbox row; rollback removes both (async UoW). |
-| `AC-011` | Integration | `integration/test_outbox_relay.py` | Concurrent `SKIP LOCKED` (no double-claim), exponential backoff, `DEAD_LETTER` + audit row at `max_attempts`, `publish_timeout < lock_timeout` validation & timeout retry, **as a member login inside a claim tx asserts `SHOW lock_timeout == '10s'`** (plus `statement_timeout` & `idle_in_transaction_session_timeout`), and **crash-between-publish-and-mark** redelivery deduplicated by `system.processed_events`. |
-| `AC-012` | Integration | `integration/test_insert_only_grants.py`, `integration/test_member_login_grants.py` | Connects **directly as member `LOGIN INHERIT` roles** (NOT via `SET ROLE`) for `app_api`, `app_worker`, and `app_relay`; verifies `audit_repo.append` and `outbox_repo.add` succeed **without `SELECT` / `RETURNING`**, and `SELECT`/`UPDATE`/`DELETE` raise `42501`. Also verifies **every table, sequence, and function in `shared` and `system` is owned by `app_schema_owner`**, and that a table created in a subsequent migration (under `SET ROLE app_schema_owner`) automatically inherits `ALTER DEFAULT PRIVILEGES`. |
-| `AC-013` | Integration + Unit | `integration/test_redis_cache.py`, `unit/test_rate_limiter_clock.py` | Real Redis **`PTTL`** in `(0, 30_000]` ms (**no `time.sleep`**); injected `Clock` tests TTL/window rollover; `allow()` enforces limit. |
-| `AC-014` | Contract + Integration | `contract/test_openapi_v1.py`, `integration/test_health_api.py` | OpenAPI v1 validation for `/health/live`, `/health/ready`, `/api/v1/markets`, `/api/v1/markets/{code}`; `ready` returns `503` on DB down, Redis down, `<2` future partitions, or 0 live markets in `prod`. |
-| `AC-015` | Integration | `integration/test_partition_maintenance.py` | `ensure_monthly_partitions` creates current + 3 months ahead (idempotent); month-boundary inserts (`2026-01-31T23:59:59Z` vs `2026-02-01T00:00:00Z`) route to `2026_01` and `2026_02` partitions. |
-| `AC-016` | CI Workflow | `.github/workflows/backend-ci.yml` | Runs `lint-imports`, `ruff` (check + format check), `mypy` (`--strict` on `core/`), and `pytest` with `testcontainers` on pushes/PRs touching `backend/` or `contracts/`. |
+| AC         | Type                   | Test File (`backend/tests/...`)                                                                       | What It Verifies                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ---------- | ---------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `AC-001` | Architecture           | `architecture/test_import_boundaries.py` + `lint-imports`                                           | All 8 `import-linter` contracts + AST contract #9 pass on empty skeleton; `india` pkg has `market_code="in"`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `AC-002` | Architecture (neg)     | `architecture/test_import_boundaries.py`                                                              | Temporary violating import (`api -> adapters`, `core -> fastapi`, market-code literal) fails with non-zero exit code.                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `AC-003` | Architecture           | `architecture/test_synthetic_market_xx.py`                                                            | Contract #10: loads synthetic `xx.yaml` + in-memory adapter via `bootstrap/` with zero core edits.                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `AC-004` | Unit                   | `unit/test_market_profile_loader.py`                                                                  | Loads `us.yaml` (`enabled=true, go_live=false`) in `dev` into typed `MarketProfile`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `AC-005` | Unit (neg)             | `unit/test_market_profile_loader.py`                                                                  | Fails startup on `market_code != filename`, `enabled=false + go_live=true`, `TODO-legal` with `go_live=true`, unapproved `legal_review_status`.                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `AC-006` | Integration            | `integration/test_markets_api.py`                                                                     | `GET /api/v1/markets` filtering and **identical `404`** for unknown, disabled, and non-live (`prod`) markets.                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `AC-007` | Unit                   | `unit/test_market_adapters.py`                                                                        | `UsMarketDataAdapter` fixture maps to canonical models (no vendor keys); `CaMarketDataAdapter` & `IndiaMarketDataAdapter` raise `NotImplementedError`.                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `AC-008` | Integration            | `integration/test_chain_snapshots_pit.py`, `integration/test_corporate_events_and_dividends_pit.py` | `DISTINCT ON` `as_of` read across 2 revisions with `cutoff` before rev1, between rev1/rev2, and after rev2; **earnings date moved after and before `cutoff`** (and `cancelled` status) on `corporate_events` and `dividends` revisions.                                                                                                                                                                                                                                                                                                                          |
+| `AC-009` | Integration            | `integration/test_pit_immutability_and_lifecycle.py`                                                  | `UPDATE`/`DELETE` denied (`42501`) on **all 5 PIT tables**; duplicate `(natural_key, known_at_ts_utc)` rejected (`23505`); lifecycle-only `UPDATE` succeeds on `underlyings`/`option_contracts` + writes `*_lifecycle_history`; immutable column or non-increasing `known_at_ts_utc` rejected; **`app_worker` (and `app_api`) cannot `INSERT`/`UPDATE`/`DELETE` into `*_lifecycle_history` directly (`42501`)**.                                                                                                                       |
+| `AC-010` | Integration            | `integration/test_outbox_atomicity.py`                                                                | Commit persists domain + outbox row; rollback removes both (async UoW).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `AC-011` | Integration            | `integration/test_outbox_relay.py`                                                                    | Concurrent `SKIP LOCKED` (no double-claim), exponential backoff, `DEAD_LETTER` + audit row at `max_attempts`, `publish_timeout < lock_timeout` validation & timeout retry, **as a member login inside a claim tx asserts `SHOW lock_timeout == '10s'`** (plus `statement_timeout` & `idle_in_transaction_session_timeout`), and **crash-between-publish-and-mark** redelivery deduplicated by `system.processed_events`.                                                                                                                                 |
+| `AC-012` | Integration            | `integration/test_insert_only_grants.py`, `integration/test_member_login_grants.py`                 | Connects **directly as member `LOGIN INHERIT` roles** (NOT via `SET ROLE`) for `app_api`, `app_worker`, and `app_relay`; verifies `audit_repo.append` and `outbox_repo.add` succeed **without `SELECT` / `RETURNING`**, and `SELECT`/`UPDATE`/`DELETE` raise `42501`. Also verifies **every table, sequence, and function in `shared` and `system` is owned by `app_schema_owner`**, and that a table created in a subsequent migration (under `SET ROLE app_schema_owner`) automatically inherits `ALTER DEFAULT PRIVILEGES`. |
+| `AC-013` | Integration + Unit     | `integration/test_redis_cache.py`, `unit/test_rate_limiter_clock.py`                                | Real Redis **`PTTL`** in `(0, 30_000]` ms (**no `time.sleep`**); injected `Clock` tests TTL/window rollover; `allow()` enforces limit.                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `AC-014` | Contract + Integration | `contract/test_openapi_v1.py`, `integration/test_health_api.py`                                     | OpenAPI v1 validation for `/health/live`, `/health/ready`, `/api/v1/markets`, `/api/v1/markets/{code}`; `ready` returns `503` on DB down, Redis down, `<2` future partitions, or 0 live markets in `prod`.                                                                                                                                                                                                                                                                                                                                                           |
+| `AC-015` | Integration            | `integration/test_partition_maintenance.py`                                                           | `ensure_monthly_partitions` creates current + 3 months ahead (idempotent); month-boundary inserts (`2026-01-31T23:59:59Z` vs `2026-02-01T00:00:00Z`) route to `2026_01` and `2026_02` partitions.                                                                                                                                                                                                                                                                                                                                                                          |
+| `AC-016` | CI Workflow            | `.github/workflows/backend-ci.yml`                                                                    | Runs `lint-imports`, `ruff` (check + format check), `mypy` (`--strict` on `core/`), and `pytest` with `testcontainers` on pushes/PRs touching `backend/` or `contracts/`.                                                                                                                                                                                                                                                                                                                                                                                          |
 
 ## 14. Dependencies Added (`CR-DEP-001`)
 
-| Dependency | Version | Purpose | License | Risk / Justification |
-|---|---|---|---|---|
-| `fastapi` | `>=0.115,<1.0` | HTTP API & OpenAPI v1 | MIT | Core stack (`ADR-002`) |
-| `uvicorn[standard]` | `>=0.32,<1.0` | ASGI server | BSD-3-Clause | Standard FastAPI runtime |
-| `pydantic` / `pydantic-settings` | `>=2.9,<3.0` | DTOs & typed settings | MIT | Core stack (`ADR-002`) |
-| `sqlalchemy[asyncio]` | `>=2.0.35,<3.0` | Async persistence & Core SQL | MIT | Core stack (`ADR-002`) |
-| `asyncpg` | `>=0.30,<1.0` | Async PostgreSQL 16 driver (end-to-end) | Apache-2.0 | Standard high-perf asyncpg driver (also used by async Alembic `env.py`) |
-| `alembic` | `>=1.14,<2.0` | Schema migrations | MIT | Standard SQLAlchemy migrations |
-| `redis` | `>=5.2,<6.0` | Redis cache & rate limiter | MIT | Core stack (`ADR-002`) |
-| `pyyaml` | `>=6.0,<7.0` | Market profile YAML parsing | MIT | Config loader |
-| `jsonschema` | `>=4.23,<5.0` | Draft 2020-12 schema validation | MIT | Config loader |
-| `opentelemetry-api` / `sdk` / `exporter-otlp` / `instrumentation-fastapi` / `instrumentation-sqlalchemy` / `instrumentation-redis` | `>=1.28,<2.0` | Traces, metrics, OTLP export | Apache-2.0 | `ADR-002` / `standard-observability.md` |
-| `structlog` | `>=24.4,<26.0` | Structured JSON logging + redaction | MIT / Apache-2.0 | `standard-observability.md` |
-| *(dev)* `pytest`, `pytest-asyncio`, `pytest-cov`, `httpx`, `testcontainers[postgres,redis]`, `schemathesis`, `ruff`, `mypy`, `import-linter`, `types-PyYAML`, `types-jsonschema` | latest compatible minor | Async testing, linting, typing, boundary enforcement | MIT / Apache-2.0 / BSD | `ADR-002` overrides |
+| Dependency                                                                                                                                                                                               | Version                 | Purpose                                              | License                | Risk / Justification                                                      |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- | ---------------------------------------------------- | ---------------------- | ------------------------------------------------------------------------- |
+| `fastapi`                                                                                                                                                                                              | `>=0.115,<1.0`        | HTTP API & OpenAPI v1                                | MIT                    | Core stack (`ADR-002`)                                                  |
+| `uvicorn[standard]`                                                                                                                                                                                    | `>=0.32,<1.0`         | ASGI server                                          | BSD-3-Clause           | Standard FastAPI runtime                                                  |
+| `pydantic` / `pydantic-settings`                                                                                                                                                                     | `>=2.9,<3.0`          | DTOs & typed settings                                | MIT                    | Core stack (`ADR-002`)                                                  |
+| `sqlalchemy[asyncio]`                                                                                                                                                                                  | `>=2.0.35,<3.0`       | Async persistence & Core SQL                         | MIT                    | Core stack (`ADR-002`)                                                  |
+| `asyncpg`                                                                                                                                                                                              | `>=0.30,<1.0`         | Async PostgreSQL 16 driver (end-to-end)              | Apache-2.0             | Standard high-perf asyncpg driver (also used by async Alembic `env.py`) |
+| `alembic`                                                                                                                                                                                              | `>=1.14,<2.0`         | Schema migrations                                    | MIT                    | Standard SQLAlchemy migrations                                            |
+| `redis`                                                                                                                                                                                                | `>=5.2,<6.0`          | Redis cache & rate limiter                           | MIT                    | Core stack (`ADR-002`)                                                  |
+| `pyyaml`                                                                                                                                                                                               | `>=6.0,<7.0`          | Market profile YAML parsing                          | MIT                    | Config loader                                                             |
+| `jsonschema`                                                                                                                                                                                           | `>=4.23,<5.0`         | Draft 2020-12 schema validation                      | MIT                    | Config loader                                                             |
+| `opentelemetry-api` / `sdk` / `exporter-otlp` / `instrumentation-fastapi` / `instrumentation-sqlalchemy` / `instrumentation-redis`                                                           | `>=1.28,<2.0`         | Traces, metrics, OTLP export                         | Apache-2.0             | `ADR-002` / `standard-observability.md`                               |
+| `structlog`                                                                                                                                                                                            | `>=24.4,<26.0`        | Structured JSON logging + redaction                  | MIT / Apache-2.0       | `standard-observability.md`                                             |
+| *(dev)* `pytest`, `pytest-asyncio`, `pytest-cov`, `httpx`, `testcontainers[postgres,redis]`, `schemathesis`, `ruff`, `mypy`, `import-linter`, `types-PyYAML`, `types-jsonschema` | latest compatible minor | Async testing, linting, typing, boundary enforcement | MIT / Apache-2.0 / BSD | `ADR-002` overrides                                                     |
 
 ## 15. ADR Links
 
@@ -999,23 +1006,23 @@ ALTER DEFAULT PRIVILEGES FOR ROLE app_schema_owner IN SCHEMA system
 
 ## 16. Traceability (`REQ → Design`)
 
-| Requirement | Acceptance Criteria | Design Section(s) |
-|---|---|---|
-| `REQ-001`, `REQ-002`, `REQ-003` | `AC-001`, `AC-002`, `AC-003` | §3 (package structure), §13 (architecture tests) |
-| `REQ-004`, `REQ-005`, `REQ-006` | `AC-004`, `AC-005`, `AC-006` | §6 (loader & gate flowchart), §7 (`/api/v1/markets/{code}` `404`) |
-| `REQ-007`, `REQ-008`, `REQ-009` | `AC-007` | §3 (`core/canonical/`, `adapters/markets/`), §4 (`MarketDataAdapter` port) |
-| `REQ-010`, `REQ-011`, `REQ-012` | `AC-008`, `AC-009` | §5.1 (`as_of` sequence), §8 (`0002`, `0004` triggers/history, `0005` grants) |
-| `REQ-013`, `REQ-014` | `AC-010`, `AC-011`, `AC-012` | §5.2 (relay sequence), §8 (`0003`, `0005`), §10 (backoff, `max_attempts`, dedupe, no `RETURNING`) |
-| `REQ-015`, `REQ-018` | `AC-012` | §8 (`0001`, `0003`, `0005`), §10 (no `RETURNING`), §11 |
-| `REQ-016` | `AC-013` | §4 (`CachePort`, `RateLimiterPort`, `Clock`), §13 (`PTTL` + `Clock`) |
-| `REQ-017` | `AC-014` | §6 (readiness checks), §7 (OpenAPI v1), §12 (OTel) |
-| `REQ-019` | `AC-014`, `AC-015` | §8 (`0004` `ensure_monthly_partitions`), §9 (partition job & readiness count) |
+| Requirement                           | Acceptance Criteria                | Design Section(s)                                                                                            |
+| ------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `REQ-001`, `REQ-002`, `REQ-003` | `AC-001`, `AC-002`, `AC-003` | §3 (package structure), §13 (architecture tests)                                                           |
+| `REQ-004`, `REQ-005`, `REQ-006` | `AC-004`, `AC-005`, `AC-006` | §6 (loader & gate flowchart), §7 (`/api/v1/markets/{code}` `404`)                                      |
+| `REQ-007`, `REQ-008`, `REQ-009` | `AC-007`                         | §3 (`core/canonical/`, `adapters/markets/`), §4 (`MarketDataAdapter` port)                           |
+| `REQ-010`, `REQ-011`, `REQ-012` | `AC-008`, `AC-009`             | §5.1 (`as_of` sequence), §8 (`0002`, `0004` triggers/history, `0005` grants)                       |
+| `REQ-013`, `REQ-014`              | `AC-010`, `AC-011`, `AC-012` | §5.2 (relay sequence), §8 (`0003`, `0005`), §10 (backoff, `max_attempts`, dedupe, no `RETURNING`) |
+| `REQ-015`, `REQ-018`              | `AC-012`                         | §8 (`0001`, `0003`, `0005`), §10 (no `RETURNING`), §11                                            |
+| `REQ-016`                           | `AC-013`                         | §4 (`CachePort`, `RateLimiterPort`, `Clock`), §13 (`PTTL` + `Clock`)                             |
+| `REQ-017`                           | `AC-014`                         | §6 (readiness checks), §7 (OpenAPI v1), §12 (OTel)                                                        |
+| `REQ-019`                           | `AC-014`, `AC-015`             | §8 (`0004` `ensure_monthly_partitions`), §9 (partition job & readiness count)                          |
 
 ## Change Log
 
-| Version | Date | Author | Summary |
-|---|---|---|---|
-| 0.1.0 | 2026-12-17 | Antigravity (draft for Sagar Sadavarte) | Initial `M00a-platform-core` design covering `requirements.md` v0.2.0 |
-| 0.2.0 | 2026-12-17 | Antigravity (draft for Sagar Sadavarte) | `NOLOGIN INHERIT NOBYPASSRLS` roles + `M00e` login membership + member-login test; async SQLAlchemy + `asyncpg` end-to-end; all historical ports take `cutoff` & return canonical types (`UnderlyingBar`) + explicit `get_latest_chain()`; drift-free keys & statuses on `corporate_events`/`dividends` + earnings-date moved PIT tests; drop `pgcrypto`, `pg_catalog` first in `SECURITY DEFINER` `search_path`, `NOLOGIN` `app_schema_owner`, direct history `INSERT`-denied test; `ALTER DEFAULT PRIVILEGES`; relay `publish_timeout < lock_timeout` + `idle_in_transaction_session_timeout` |
-| 0.3.0 | 2026-12-17 | Antigravity (draft for Sagar Sadavarte) | Relay sets `SET LOCAL` timeouts in every claim tx (noting `ALTER ROLE` on `NOLOGIN` group role is docs-only; `M00e` sets on `svc_relay_login`) + `SHOW lock_timeout = 10s` member-login test; Alembic `env.py` runs `SET ROLE app_schema_owner` + ownership & default-privileges tests |
-| 0.3.1 | 2026-12-17 | Antigravity (amendment for Sagar Sadavarte) | Set `requirements_version: 0.2.1`, added `.github/workflows/backend-ci.yml` to §3 and `AC-016` to §13; set `status: In Review` |
+| Version | Date       | Author                                      | Summary                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------- | ---------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.1.0   | 2026-12-17 | Antigravity (draft for Sagar Sadavarte)     | Initial `M00a-platform-core` design covering `requirements.md` v0.2.0                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| 0.2.0   | 2026-12-17 | Antigravity (draft for Sagar Sadavarte)     | `NOLOGIN INHERIT NOBYPASSRLS` roles + `M00e` login membership + member-login test; async SQLAlchemy + `asyncpg` end-to-end; all historical ports take `cutoff` & return canonical types (`UnderlyingBar`) + explicit `get_latest_chain()`; drift-free keys & statuses on `corporate_events`/`dividends` + earnings-date moved PIT tests; drop `pgcrypto`, `pg_catalog` first in `SECURITY DEFINER` `search_path`, `NOLOGIN` `app_schema_owner`, direct history `INSERT`-denied test; `ALTER DEFAULT PRIVILEGES`; relay `publish_timeout < lock_timeout` + `idle_in_transaction_session_timeout` |
+| 0.3.0   | 2026-12-17 | Antigravity (draft for Sagar Sadavarte)     | Relay sets `SET LOCAL` timeouts in every claim tx (noting `ALTER ROLE` on `NOLOGIN` group role is docs-only; `M00e` sets on `svc_relay_login`) + `SHOW lock_timeout = 10s` member-login test; Alembic `env.py` runs `SET ROLE app_schema_owner` + ownership & default-privileges tests                                                                                                                                                                                                                                                                                                                              |
+| 0.3.1   | 2026-12-17 | Antigravity (amendment for Sagar Sadavarte) | Set `requirements_version: 0.2.1`, added `.github/workflows/backend-ci.yml` to §3 and `AC-016` to §13; set `status: In Review`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
