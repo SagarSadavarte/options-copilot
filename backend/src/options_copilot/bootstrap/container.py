@@ -262,6 +262,8 @@ def build_container(
             otel_metrics.outbox_events_dead_lettered.add(int(value))
         elif name == "dead_letter_audit_failure":
             otel_metrics.outbox_dead_letter_audit_failures.add(int(value))
+        elif name == "outbox.publish.skipped_lease_budget":
+            otel_metrics.outbox_publish_skipped_lease_budget.add(int(value))
         elif name == "lag_seconds":
             otel_metrics.outbox_lag_seconds.record(float(value))
 
@@ -286,6 +288,7 @@ def build_container(
             settings.idle_in_transaction_session_timeout_seconds
         ),
         lease_duration_seconds=settings.lease_duration_seconds,
+        outbox_lease_safety_margin_seconds=settings.outbox_lease_safety_margin_seconds,
         on_metric=_on_outbox_metric,
     )
 

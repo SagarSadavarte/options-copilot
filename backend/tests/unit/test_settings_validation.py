@@ -26,6 +26,8 @@ def test_default_timeouts_satisfy_ordering_invariant() -> None:
     assert cfg.publish_timeout_seconds == 5.0
     assert cfg.lock_timeout_seconds == 10.0
     assert cfg.idle_in_transaction_session_timeout_seconds == 15.0
+    assert cfg.lease_duration_seconds == 30.0
+    assert cfg.outbox_lease_safety_margin_seconds == 2.0
     assert (
         cfg.publish_timeout_seconds
         < cfg.lock_timeout_seconds
@@ -57,6 +59,34 @@ def test_invalid_timeout_ordering_raises_validation_error() -> None:
             publish_timeout_seconds=0.0,
             lock_timeout_seconds=10.0,
             idle_in_transaction_session_timeout_seconds=15.0,
+        )
+
+
+def test_outbox_safety_margin_validation_uses_exact_milliseconds() -> None:
+    cfg = Settings(
+        database_url=DUMMY_DB,
+        redis_url=DUMMY_REDIS,
+        lease_duration_seconds=30.0,
+        publish_timeout_seconds=5.0,
+        outbox_lease_safety_margin_seconds=2.0,
+    )
+    assert cfg.outbox_lease_safety_margin_ms == 2000
+
+    with pytest.raises(ValidationError, match="safety_margin"):
+        Settings(
+            database_url=DUMMY_DB,
+            redis_url=DUMMY_REDIS,
+            outbox_lease_safety_margin_seconds=-0.1,
+        )
+    with pytest.raises(ValidationError, match="safety_margin"):
+        Settings(
+            database_url=DUMMY_DB,
+            redis_url=DUMMY_REDIS,
+            publish_timeout_seconds=20.0,
+            lock_timeout_seconds=22.0,
+            idle_in_transaction_session_timeout_seconds=30.0,
+            outbox_lease_safety_margin_seconds=10.0,
+            lease_duration_seconds=30.0,
         )
 
 

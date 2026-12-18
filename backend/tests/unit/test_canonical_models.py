@@ -173,6 +173,22 @@ def _sample_snapshot(
     )
 
 
+def test_chain_snapshot_rejects_as_of_after_known_at() -> None:
+    with pytest.raises(ValueError, match="as_of_ts_utc"):
+        _sample_snapshot(
+            as_of_ts=UTC_TS + timedelta(hours=1),
+            known_at=UTC_TS,
+        )
+
+
+def test_chain_snapshot_accepts_observation_before_or_equal_to_knowledge() -> None:
+    assert _sample_snapshot(as_of_ts=UTC_TS, known_at=UTC_TS).as_of_ts_utc == UTC_TS
+    assert _sample_snapshot(
+        as_of_ts=UTC_TS - timedelta(minutes=15),
+        known_at=UTC_TS,
+    ).as_of_ts_utc == UTC_TS - timedelta(minutes=15)
+
+
 def test_all_models_are_frozen_dataclasses() -> None:
     instances = [
         _sample_underlying(),

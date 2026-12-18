@@ -84,6 +84,7 @@ class PlatformMetrics:
     outbox_events_retried: Counter
     outbox_events_dead_lettered: Counter
     outbox_dead_letter_audit_failures: Counter
+    outbox_publish_skipped_lease_budget: Counter
     outbox_lag_seconds: Histogram
     partitions_future_months: _Gauge
 
@@ -115,6 +116,12 @@ def create_platform_metrics(meter: Meter) -> PlatformMetrics:
         outbox_dead_letter_audit_failures=meter.create_counter(
             name="outbox.dead_letter.audit_failures",
             description="Atomic OUTBOX_DEAD_LETTER audit insert failures.",
+        ),
+        outbox_publish_skipped_lease_budget=meter.create_counter(
+            name="outbox.publish.skipped_lease_budget",
+            description=(
+                "Claimed outbox events skipped before publish due to insufficient lease budget."
+            ),
         ),
         outbox_lag_seconds=meter.create_histogram(
             name="outbox.lag_seconds",

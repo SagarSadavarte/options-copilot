@@ -67,6 +67,7 @@ class Settings(BaseSettings):
     outbox_max_attempts: int = 5
     outbox_poll_interval_seconds: float = 1.0
     lease_duration_seconds: float = 30.0
+    outbox_lease_safety_margin_seconds: float = 2.0
 
     publish_timeout_seconds: float = 5.0
     lock_timeout_seconds: float = 10.0
@@ -99,6 +100,24 @@ class Settings(BaseSettings):
     def lease_duration_ms(self) -> int:
         return seconds_to_ms(self.lease_duration_seconds, name="lease_duration_seconds")
 
+    @property
+    def outbox_lease_safety_margin_ms(self) -> int:
+        if (
+            isinstance(self.outbox_lease_safety_margin_seconds, bool)
+            or not math.isfinite(self.outbox_lease_safety_margin_seconds)
+            or self.outbox_lease_safety_margin_seconds < 0
+        ):
+            raise ValueError("outbox_lease_safety_margin_seconds must be non-negative")
+        try:
+            scaled = Decimal(str(self.outbox_lease_safety_margin_seconds)) * Decimal(1000)
+        except InvalidOperation as exc:
+            raise ValueError(
+                "outbox_lease_safety_margin_seconds must specify exact milliseconds"
+            ) from exc
+        if scaled != scaled.to_integral_value():
+            raise ValueError("outbox_lease_safety_margin_seconds must specify exact milliseconds")
+        return int(scaled)
+
     @field_validator("app_env", mode="before")
     @classmethod
     def _validate_app_env(cls, value: object) -> AppEnv:
@@ -125,10 +144,16 @@ class Settings(BaseSettings):
             name="idle_in_transaction_session_timeout_seconds",
         )
         lease_ms = seconds_to_ms(self.lease_duration_seconds, name="lease_duration_seconds")
+        safety_ms = self.outbox_lease_safety_margin_ms
         if not (publish_ms < lease_ms):
             raise ValueError(
                 "publish_timeout_seconds must be strictly less than lease_duration_seconds "
                 f"after millisecond conversion ({publish_ms}ms vs {lease_ms}ms)"
+            )
+        if not (publish_ms + safety_ms < lease_ms):
+            raise ValueError(
+                "publish_timeout_ms + outbox_lease_safety_margin_ms must be strictly less "
+                f"than lease_duration_ms ({publish_ms + safety_ms}ms vs {lease_ms}ms)"
             )
         if self.outbox_claim_batch_size is not None:
             if self.outbox_claim_batch_size < 1:

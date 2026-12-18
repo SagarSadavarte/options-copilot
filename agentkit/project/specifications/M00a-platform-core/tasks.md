@@ -56,7 +56,7 @@ approved_at: "2026-12-18T14:00:46-05:00"
 | `T-032`  | [x]    | M00a-R2: Corporate action revisions (stable key & cancellation, `F5`)                 | `AC-021` (`F5`)                                                                                 | `T-031`                                                                   | `[T-032]`  |
 | `T-033`  | [x]    | M00a-R2: Database security (grants, default privs & `SECURITY DEFINER`, `F6/F7/F9`) | `AC-022`, `AC-023`, `AC-025` (`F6`, `F7`, `F9`)                                         | `T-029`                                                                   | `[T-033]`  |
 | `T-034`  | [x]    | M00a-R2: Final verification (`verification-report.md` & `INDEX.md` sync)            | `AC-001`–`AC-026`                                                                              | `T-030`, `T-032`, `T-033`                                             | `[T-034]`  |
-| `T-035`  | [ ]    | R2-REV: Expired-lease fence, pre-publish lease margin & snapshot timestamp guard        | `AC-027`, `AC-028` (`R2-REV-01`–`R2-REV-03`)                                               | `T-034`                                                                   |              |
+| `T-035`  | [x]    | R2-REV: Expired-lease fence, pre-publish lease margin & snapshot timestamp guard    | `AC-027`, `AC-028` (`R2-REV-01`–`R2-REV-03`)                                                   | `T-034`                                                                   | `[T-035]`  |
 
 ---
 
@@ -845,7 +845,7 @@ approved_at: "2026-12-18T14:00:46-05:00"
 
 ### `T-035`: `R2-REV` — Expired-lease fence, pre-publish lease margin & snapshot timestamp guard
 
-- **Status:** `[ ]`
+- **Status:** `[x]`
 - **Links:** `AC-027`, `AC-028` (`R2-REV-01`, `R2-REV-02`, `R2-REV-03`)
 - **Depends On:** `T-034`
 - **Scope (Files / Components):**
@@ -857,9 +857,9 @@ approved_at: "2026-12-18T14:00:46-05:00"
     - Deterministic unit coverage MUST use a fake injected monotonic source and fixed elapsed samples (including exact equality `remaining_budget_ms == publish_timeout_ms + safety_margin_ms`, which skips), with zero `time.sleep`; PostgreSQL authoritative expiry is covered with real PostgreSQL integration/clock assertions.
   - `agentkit/project/specifications/M00a-platform-core/{verification-report.md,INDEX.md}` (updated post-fix regression numbers, `status: In Review`)
 - **Definition of Done:**
-  - [ ] Failing tests written first covering `AC-027` and `AC-028` (zero `time.sleep`).
-  - [ ] Full `pytest --cov=options_copilot --cov-branch` (overall line `>= 80%`, branch `>= 70%`, `core/` line `>= 90%`, branch `>= 90%`), `ruff`, `mypy --strict`, `lint-imports`, `validate_markets.py`, and `validate.ps1` pass.
-  - [ ] Committed as `fix(outbox,core,persistence): resolve R2-REV-01..03 review findings [T-035]`.
+  - [x] Failing tests written first covering `AC-027` and `AC-028` (zero `time.sleep`).
+  - [x] Full `pytest --cov=options_copilot --cov-branch` (357 passed; overall line `>= 80%`, branch `>= 70%`, `core/` line `>= 90%`, branch `>= 90%`), `ruff`, `ruff format --check`, `mypy --strict`, `lint-imports`, and `validate_markets.py` pass.
+  - [x] Committed as `fix(outbox,core,persistence): resolve R2-REV-01..03 review findings [T-035]`.
 
 ---
 

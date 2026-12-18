@@ -183,6 +183,11 @@ class ChainSnapshot:
         _require_market_code(self.market_code)
         _require_utc(self.as_of_ts_utc, "as_of_ts_utc")
         _require_utc(self.known_at_ts_utc, "known_at_ts_utc")
+        if self.as_of_ts_utc > self.known_at_ts_utc:
+            raise ValueError(
+                "Field 'as_of_ts_utc' must be <= 'known_at_ts_utc': "
+                f"{self.as_of_ts_utc} > {self.known_at_ts_utc}"
+            )
         if self.bid is not None and self.ask is not None and self.bid > self.ask:
             raise ValueError(f"Field 'bid' ({self.bid}) must be <= 'ask' ({self.ask}).")
 

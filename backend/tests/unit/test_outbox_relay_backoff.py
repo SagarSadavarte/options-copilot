@@ -7,6 +7,7 @@ from datetime import UTC, date, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
+import structlog
 
 from options_copilot.application.outbox_relay import (
     MAX_ERROR_LENGTH,
@@ -370,6 +371,72 @@ def test_dead_letter_audit_failure_emits_metric_and_sanitized_log(
         and log.get("event_id") == str(event.event_id)
         for log in logs
     )
+
+
+def test_insufficient_remaining_lease_budget_skips_publish_on_exact_equality() -> None:
+    event = _make_event(attempts=0)
+    repo = _FakeOutboxRepo([event])
+    published_calls: list[UUID] = []
+    metrics: list[tuple[str, float]] = []
+
+    class _Publisher:
+        async def publish(self, ev: OutboxEvent) -> None:
+            published_calls.append(ev.event_id)
+
+    samples = iter((100.0, 123.0))
+
+    service = OutboxRelayService(
+        uow_factory=_FakeUow,
+        outbox_repo_factory=lambda _uow: repo,
+        audit_repo_factory=lambda _uow: _FakeAuditRepo(),
+        publisher=_Publisher(),
+        clock=_FixedClock(NOW),
+        lease_duration_seconds=30.0,
+        publish_timeout_seconds=5.0,
+        outbox_lease_safety_margin_seconds=2.0,
+        monotonic_fn=lambda: next(samples),
+        on_metric=lambda name, val: metrics.append((name, val)),
+    )
+
+    with structlog.testing.capture_logs() as logs:
+        processed = asyncio.run(service.poll_once())
+
+    assert processed == 1
+    assert published_calls == []
+    assert repo.published == []
+    assert ("outbox.publish.skipped_lease_budget", 1) in metrics
+    assert any(log.get("event") == "outbox_publish_skipped_insufficient_lease" for log in logs)
+
+
+def test_remaining_lease_budget_greater_than_required_publishes() -> None:
+    event = _make_event(attempts=0)
+    repo = _FakeOutboxRepo([event])
+    audit = _FakeAuditRepo()
+    published_calls: list[UUID] = []
+
+    class _Publisher:
+        async def publish(self, ev: OutboxEvent) -> None:
+            published_calls.append(ev.event_id)
+
+    samples = iter((100.0, 122.999))
+
+    service = OutboxRelayService(
+        uow_factory=_FakeUow,
+        outbox_repo_factory=lambda _uow: repo,
+        audit_repo_factory=lambda _uow: audit,
+        publisher=_Publisher(),
+        clock=_FixedClock(NOW),
+        lease_duration_seconds=30.0,
+        publish_timeout_seconds=5.0,
+        outbox_lease_safety_margin_seconds=2.0,
+        monotonic_fn=lambda: next(samples),
+    )
+
+    processed = asyncio.run(service.poll_once())
+
+    assert processed == 1
+    assert published_calls == [event.event_id]
+    assert len(repo.published) == 1
 
 
 def test_relay_rejects_invalid_lease_and_claim_batch_size() -> None:

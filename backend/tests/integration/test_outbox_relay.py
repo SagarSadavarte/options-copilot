@@ -523,9 +523,17 @@ def test_relay_dead_letter_and_audit_are_atomic_on_audit_failure(
             # Before lease expiry, naturally rate-limited (no spin loop).
             assert await service.poll_once() == 0
 
-            # Restore audit sink and advance past lease expiry -> atomic DLQ + audit succeeds.
+            # Restore audit sink and expire the lease in PostgreSQL -> atomic DLQ + audit succeeds.
             should_fail_audit["value"] = False
-            clock.current = NOW + timedelta(seconds=31)
+            async with a_eng.begin() as conn:
+                await conn.execute(
+                    text(
+                        "UPDATE system.outbox_events "
+                        "SET locked_until_utc = clock_timestamp() "
+                        "WHERE event_id = :id"
+                    ),
+                    {"id": event.event_id},
+                )
             assert await service.poll_once() == 1
 
             async with a_eng.connect() as conn:
@@ -611,8 +619,16 @@ def test_relay_crash_between_publish_and_mark_deduplicated(
             assert side_effects == [event.event_id]
             assert await service.poll_once() == 0
 
-            # After lease expiry, next poll reclaims & redelivers (same event_id); consumer dedupes.
-            clock.current = NOW + timedelta(seconds=31)
+            # Expire the lease in PostgreSQL; next poll reclaims and redelivers (same event_id).
+            async with a_eng.begin() as conn:
+                await conn.execute(
+                    text(
+                        "UPDATE system.outbox_events "
+                        "SET locked_until_utc = clock_timestamp() "
+                        "WHERE event_id = :id"
+                    ),
+                    {"id": event.event_id},
+                )
             assert await service.poll_once() == 1
             assert deliveries == [event.event_id, event.event_id]
             assert side_effects == [event.event_id]
@@ -627,7 +643,7 @@ def test_relay_crash_between_publish_and_mark_deduplicated(
                         {"id": event.event_id},
                     )
                 ).one()
-                assert row == ("PUBLISHED", NOW + timedelta(seconds=31))
+                assert row == ("PUBLISHED", NOW)
         finally:
             await r_eng.dispose()
             await a_eng.dispose()
@@ -805,6 +821,7 @@ def test_lease_reclaim_and_stale_worker_fencing(
         await _seed_events(logins.worker_url, [event])
 
         r_eng = create_async_db_engine(logins.relay_url)
+        a_eng = create_async_engine(admin_url)
         factory = create_session_factory(r_eng)
         try:
             async with AsyncSqlAlchemyUnitOfWork(factory) as uow1:
@@ -815,13 +832,15 @@ def test_lease_reclaim_and_stale_worker_fencing(
             assert len(c1) == 1
             tok1 = c1[0].lease_token
 
-            # W2 cannot reclaim while lease is still active.
-            async with AsyncSqlAlchemyUnitOfWork(factory) as uow2:
-                assert (
-                    await PostgresOutboxRepository(uow2.session).claim_pending(
-                        NOW + timedelta(seconds=29), 5, worker_id="w2", lease_duration=LEASE
-                    )
-                    == []
+            # Expire the DB-authoritative lease exactly at clock_timestamp().
+            async with a_eng.begin() as conn:
+                await conn.execute(
+                    text(
+                        "UPDATE system.outbox_events "
+                        "SET locked_until_utc = clock_timestamp() "
+                        "WHERE event_id = :id"
+                    ),
+                    {"id": event.event_id},
                 )
 
             # W2 reclaims at expiry with a new lease_token and same event_id.
@@ -854,6 +873,7 @@ def test_lease_reclaim_and_stale_worker_fencing(
                 await uow4.commit()
         finally:
             await r_eng.dispose()
+            await a_eng.dispose()
 
     asyncio.run(_run())
 

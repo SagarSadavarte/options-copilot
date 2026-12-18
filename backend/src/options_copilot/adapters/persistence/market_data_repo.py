@@ -273,6 +273,7 @@ class PostgresMarketDataRepository:
             .where(
                 t.c.market_code == market_code,
                 t.c.as_of_date == as_of_date,
+                t.c.as_of_ts_utc <= cutoff_utc,
                 t.c.known_at_ts_utc <= cutoff_utc,
             )
             .order_by(t.c.contract_id, t.c.as_of_date, t.c.known_at_ts_utc.desc())

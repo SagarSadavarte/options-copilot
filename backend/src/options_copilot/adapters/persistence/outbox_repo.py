@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 from uuid import UUID, uuid4
 
-from sqlalchemy import CursorResult, RowMapping, and_, insert, or_, select, text, update
+from sqlalchemy import CursorResult, RowMapping, and_, bindparam, insert, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -166,7 +166,7 @@ class PostgresOutboxRepository:
                     ),
                     and_(
                         t.c.status == OutboxStatus.PROCESSING.value,
-                        t.c.locked_until_utc <= now_utc,
+                        t.c.locked_until_utc <= text("clock_timestamp()"),
                     ),
                 )
             )
@@ -178,7 +178,7 @@ class PostgresOutboxRepository:
         if not rows:
             return []
 
-        locked_until = now_utc + lease_duration
+        lease_seconds = lease_duration.total_seconds()
         claimed: list[ClaimedOutboxEvent] = []
         for row in rows:
             lease_token = uuid4()
@@ -190,10 +190,18 @@ class PostgresOutboxRepository:
                     status=OutboxStatus.PROCESSING.value,
                     lease_token=lease_token,
                     locked_by=worker_id,
-                    locked_until_utc=locked_until,
+                    locked_until_utc=text(
+                        "clock_timestamp() + make_interval(secs => :lease_seconds)"
+                    ).bindparams(bindparam("lease_seconds", value=lease_seconds)),
                 )
             )
             await self._session.execute(upd)
+            locked_until = (
+                await self._session.execute(
+                    select(t.c.locked_until_utc).where(t.c.event_id == event.event_id)
+                )
+            ).scalar_one()
+            locked_until = locked_until.astimezone(UTC)
             claimed.append(
                 ClaimedOutboxEvent(
                     event=event,
@@ -215,6 +223,7 @@ class PostgresOutboxRepository:
                 t.c.event_id == event_id,
                 t.c.status == OutboxStatus.PROCESSING.value,
                 t.c.lease_token == lease_token,
+                t.c.locked_until_utc > text("clock_timestamp()"),
             )
             .values(
                 status=OutboxStatus.PUBLISHED.value,
@@ -244,6 +253,7 @@ class PostgresOutboxRepository:
                 t.c.event_id == event_id,
                 t.c.status == OutboxStatus.PROCESSING.value,
                 t.c.lease_token == lease_token,
+                t.c.locked_until_utc > text("clock_timestamp()"),
             )
             .values(
                 status=OutboxStatus.PENDING.value,
@@ -269,6 +279,7 @@ class PostgresOutboxRepository:
                 t.c.event_id == event_id,
                 t.c.status == OutboxStatus.PROCESSING.value,
                 t.c.lease_token == lease_token,
+                t.c.locked_until_utc > text("clock_timestamp()"),
             )
             .values(
                 status=OutboxStatus.DEAD_LETTER.value,

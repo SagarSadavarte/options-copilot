@@ -14,6 +14,7 @@ import os
 import random
 import re
 import socket
+import time
 from collections.abc import Callable
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
@@ -146,10 +147,12 @@ class OutboxRelayService[TUow: UnitOfWork]:
         lock_timeout_seconds: float = 10.0,
         idle_in_transaction_session_timeout_seconds: float = 15.0,
         lease_duration_seconds: float = DEFAULT_LEASE_DURATION_SECONDS,
+        outbox_lease_safety_margin_seconds: float = 2.0,
         claim_batch_size: int | None = None,
         worker_id: str | None = None,
         jitter_fn: Callable[[float, float], float] = random.uniform,
         id_factory: Callable[[], UUID] = uuid4,
+        monotonic_fn: Callable[[], float] = time.monotonic,
         on_metric: Callable[[str, float], None] | None = None,
     ) -> None:
         if batch_size < 1:
@@ -170,6 +173,21 @@ class OutboxRelayService[TUow: UnitOfWork]:
             "idle_in_transaction_session_timeout_seconds",
         )
         lease_ms = _seconds_to_ms(lease_duration_seconds, "lease_duration_seconds")
+        if (
+            isinstance(outbox_lease_safety_margin_seconds, bool)
+            or not math.isfinite(outbox_lease_safety_margin_seconds)
+            or outbox_lease_safety_margin_seconds < 0
+        ):
+            raise ValueError("outbox_lease_safety_margin_seconds must be non-negative")
+        try:
+            safety_scaled = Decimal(str(outbox_lease_safety_margin_seconds)) * Decimal(1000)
+        except InvalidOperation as exc:
+            raise ValueError(
+                "outbox_lease_safety_margin_seconds must specify exact milliseconds"
+            ) from exc
+        if safety_scaled != safety_scaled.to_integral_value():
+            raise ValueError("outbox_lease_safety_margin_seconds must specify exact milliseconds")
+        safety_ms = int(safety_scaled)
         if not (publish_ms < lock_ms):
             raise ValueError(
                 "publish_timeout_seconds must be strictly less than lock_timeout_seconds"
@@ -182,6 +200,11 @@ class OutboxRelayService[TUow: UnitOfWork]:
         if not (publish_ms < lease_ms):
             raise ValueError(
                 "publish_timeout_seconds must be strictly less than lease_duration_seconds"
+            )
+        if not (publish_ms + safety_ms < lease_ms):
+            raise ValueError(
+                "publish_timeout_ms + outbox_lease_safety_margin_ms must be strictly less "
+                "than lease_duration_ms"
             )
 
         if claim_batch_size is not None:
@@ -207,6 +230,9 @@ class OutboxRelayService[TUow: UnitOfWork]:
         self._max_attempts = max_attempts
         self._publish_timeout_seconds = publish_timeout_seconds
         self._lease_duration = timedelta(milliseconds=lease_ms)
+        self._lease_duration_ms = lease_ms
+        self._publish_timeout_ms = publish_ms
+        self._safety_margin_ms = safety_ms
         self._worker_id = (
             worker_id
             if worker_id is not None and worker_id.strip()
@@ -214,6 +240,7 @@ class OutboxRelayService[TUow: UnitOfWork]:
         )
         self._jitter_fn = jitter_fn
         self._id_factory = id_factory
+        self._monotonic_fn = monotonic_fn
         self._on_metric = on_metric
         self._log = structlog.get_logger("options_copilot.outbox_relay")
 
@@ -231,6 +258,7 @@ class OutboxRelayService[TUow: UnitOfWork]:
         while total_processed < self._batch_size:
             remaining = self._batch_size - total_processed
             sub_limit = min(remaining, self._max_claim_size)
+            claim_started_mono = self._monotonic_fn()
             # Tx 1: atomic lease claim and immediate commit (no lock held during publish).
             async with self._uow_factory() as claim_uow:
                 outbox_repo = self._outbox_repo_factory(claim_uow)
@@ -248,16 +276,35 @@ class OutboxRelayService[TUow: UnitOfWork]:
             self._emit_metric("claimed", len(claimed))
 
             for item in claimed:
-                await self._process_claimed_event(item)
+                await self._process_claimed_event(item, claim_started_mono)
                 total_processed += 1
 
             if len(claimed) < sub_limit:
                 break
         return total_processed
 
-    async def _process_claimed_event(self, claimed: ClaimedOutboxEvent) -> None:
+    async def _process_claimed_event(
+        self,
+        claimed: ClaimedOutboxEvent,
+        claim_started_mono: float,
+    ) -> None:
         event = claimed.event
         lease_token = claimed.lease_token
+        elapsed_ms = max(
+            0,
+            int((self._monotonic_fn() - claim_started_mono) * 1000),
+        )
+        remaining_budget_ms = self._lease_duration_ms - elapsed_ms
+        required_ms = self._publish_timeout_ms + self._safety_margin_ms
+        if remaining_budget_ms <= required_ms:
+            self._emit_metric("outbox.publish.skipped_lease_budget", 1)
+            self._log.warning(
+                "outbox_publish_skipped_insufficient_lease",
+                event_id=str(event.event_id),
+                remaining_budget_ms=remaining_budget_ms,
+                required_ms=required_ms,
+            )
+            return
 
         # External publish executes OUTSIDE any database transaction or row lock.
         publish_exc: Exception | None = None
