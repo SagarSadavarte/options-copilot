@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import re
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path, status
+from fastapi import APIRouter, Depends, status
 from fastapi.responses import JSONResponse
 
 from options_copilot.api.dependencies import (
@@ -19,9 +20,16 @@ from options_copilot.core.errors import MarketUnavailableError
 
 router = APIRouter(prefix="/api/v1", tags=["markets"])
 
+_MARKET_CODE_RE = re.compile(r"^[a-z]{2,4}$")
+
 _MARKET_NOT_FOUND_BODY = ErrorResponse(
     code="MARKET_NOT_FOUND",
     message="Market not found.",
+).model_dump()
+
+_INVALID_MARKET_CODE_BODY = ErrorResponse(
+    code="INVALID_MARKET_CODE",
+    message="Invalid market code.",
 ).model_dump()
 
 
@@ -53,13 +61,18 @@ async def list_markets(
     "/markets/{code}",
     response_model=MarketSummary,
     operation_id="getMarket",
-    responses={status.HTTP_404_NOT_FOUND: {"model": ErrorResponse}},
+    responses={
+        status.HTTP_404_NOT_FOUND: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+    },
 )
 async def get_market(
-    code: Annotated[str, Path(pattern=r"^[a-z]{2,4}$")],
+    code: str,
     use_case: Annotated[GetMarketUseCase, Depends(get_get_market_use_case)],
     _correlation_id: Annotated[str | None, Depends(get_correlation_id_header)] = None,
 ) -> MarketSummary | JSONResponse:
+    if not _MARKET_CODE_RE.match(code):
+        return JSONResponse(status_code=422, content=_INVALID_MARKET_CODE_BODY)
     try:
         profile = await use_case.execute(code)
     except MarketUnavailableError:

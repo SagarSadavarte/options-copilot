@@ -47,7 +47,7 @@ approved_at: "2026-12-17"
 | `T-023`  | [x]    | Bootstrap composition root (`settings`, `container`, entrypoints)                   | `REQ-004`, `REQ-005`, `REQ-014`, `REQ-017`, `REQ-019`, `AC-004`, `AC-005`, `AC-011` | `T-006`, `T-007`, `T-016`, `T-017`, `T-018`, `T-019`, `T-022` | `[T-023]`  |
 | `T-024`  | [x]    | Integration & contract tests: markets API, health API & OpenAPI v1                      | `REQ-006`, `REQ-017`, `REQ-019`, `AC-006`, `AC-014`                                       | `T-023`                                                                   | `[T-024]`  |
 | `T-025`  | [x]    | Full synthetic market `xx` fitness test (contract #10) & quality gate                 | `REQ-002`, `REQ-003`, `AC-003`                                                                | `T-007b`, `T-023`, `T-024`                                            | `[T-025]`  |
-| `T-026`  | [ ]    | M00a-R: Millisecond timeouts, `market_code` `^[a-z]{2,4}$` & OpenAPI `422` DTO    | `REQ-006`, `REQ-007`, `AC-006`, `AC-011`, `AC-014` (`B-01`, `B-04`, `V-02`)         | `T-025`                                                                   |              |
+| `T-026`  | [x]    | M00a-R: Millisecond timeouts, `market_code` `^[a-z]{2,4}$` & OpenAPI `422` DTO    | `REQ-006`, `REQ-007`, `AC-006`, `AC-011`, `AC-014` (`B-01`, `B-04`, `V-02`)         | `T-025`                                                                   | `[T-026]`    |
 | `T-027`  | [ ]    | M00a-R: OTel runtime wiring, `sync_engine`, metrics hooks & readiness/cleanup         | `REQ-017`, `AC-014` (`V-01`, `B-02`, `B-03`, `OP-01`)                                   | `T-026`                                                                   |              |
 | `T-028`  | [ ]    | M00a-R: Full regression, `verification-report.md` & `INDEX.md` sync                 | `AC-001`–`AC-016` (`D-01`, `D-02`)                                                         | `T-027`                                                                   |              |
 
@@ -699,7 +699,7 @@ approved_at: "2026-12-17"
 
 ### `T-026`: M00a-R — Millisecond timeouts, `market_code` `^[a-z]{2,4}$` & OpenAPI `422` DTO
 
-- **Status:** `[ ]`
+- **Status:** `[x]`
 - **Links:** `REQ-006`, `REQ-007`, `AC-006`, `AC-011`, `AC-014` (`B-01`, `B-04`, `V-02`)
 - **Depends On:** `T-025`
 - **Scope (Files / Components):**
@@ -713,9 +713,9 @@ approved_at: "2026-12-17"
   - Add canonical model tests accepting `us`, `abc`, `abcd` and rejecting `a`, `abcde`, `US`.
   - Add API & OpenAPI contract tests verifying malformed `code` returns HTTP `422` with `ErrorResponse` matching `contracts/openapi-v1.yaml`, while `ca`/`us`/`zz` retain byte-identical `404`.
 - **Definition of Done:**
-  - [ ] Failing tests written first and verified red.
-  - [ ] All unit, integration (PostgreSQL 16), contract, `ruff`, `mypy --strict`, and `lint-imports` checks pass.
-  - [ ] Committed as `fix(core,persistence,api): use ms timeouts, align market_code regex and 422 DTO [T-026]`.
+  - [x] Failing tests written first and verified red.
+  - [x] All unit, integration (PostgreSQL 16), contract, `ruff`, `mypy --strict`, and `lint-imports` checks pass.
+  - [x] Committed as `fix(core,persistence,api): use ms timeouts, align market_code regex and 422 DTO [T-026]`.
 
 ### `T-027`: M00a-R — OTel runtime wiring, `sync_engine`, metrics hooks & readiness/cleanup
 

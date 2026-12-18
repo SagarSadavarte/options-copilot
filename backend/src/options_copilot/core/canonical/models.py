@@ -32,7 +32,7 @@ from options_copilot.core.canonical.enums import (
 
 _EMPTY_MAPPING: Mapping[str, object] = MappingProxyType({})
 _CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
-_MARKET_CODE_RE = re.compile(r"^[a-z]{2}$")
+_MARKET_CODE_RE = re.compile(r"^[a-z]{2,4}$")
 _ZERO_OFFSET = timedelta(0)
 
 
@@ -51,7 +51,7 @@ def _require_currency(value: str) -> None:
 
 def _require_market_code(value: str) -> None:
     if not _MARKET_CODE_RE.match(value):
-        raise ValueError(f"Field 'market_code' must match ^[a-z]{{2}}$, got {value!r}.")
+        raise ValueError(f"Field 'market_code' must match ^[a-z]{{2,4}}$, got {value!r}.")
 
 
 def _freeze_value(value: object) -> object:

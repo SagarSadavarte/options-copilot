@@ -139,6 +139,25 @@ def test_claim_pending_sets_transaction_local_timeouts(
                 assert lock_after == "0"
                 assert stmt_after == "0"
                 assert idle_after == "0"
+
+            # Verify fractional millisecond precision (e.g. 5.5s -> 5500ms, 5.25s -> 5250ms).
+            async with AsyncSqlAlchemyUnitOfWork(factory) as uow3:
+                ms_repo = PostgresOutboxRepository(
+                    uow3.session,
+                    lock_timeout_ms=5500,
+                    statement_timeout_ms=5250,
+                    idle_in_transaction_session_timeout_ms=6000,
+                )
+                await ms_repo.claim_pending(NOW, batch_size=1)
+                assert (
+                    await uow3.session.execute(text("SHOW lock_timeout"))
+                ).scalar_one() == "5500ms"
+                assert (
+                    await uow3.session.execute(text("SHOW statement_timeout"))
+                ).scalar_one() == "5250ms"
+                assert (
+                    await uow3.session.execute(text("SHOW idle_in_transaction_session_timeout"))
+                ).scalar_one() == "6s"
         finally:
             await r_eng.dispose()
 

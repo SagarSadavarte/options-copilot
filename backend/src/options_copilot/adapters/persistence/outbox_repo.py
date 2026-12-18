@@ -20,7 +20,7 @@ from options_copilot.core.canonical.enums import OutboxStatus
 from options_copilot.core.canonical.models import OutboxEvent
 
 
-def _validate_positive_seconds(name: str, value: int) -> int:
+def _validate_positive_int(name: str, value: int) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
         raise ValueError(f"{name} must be a positive integer")
     return value
@@ -56,17 +56,33 @@ class PostgresOutboxRepository:
         lock_timeout_seconds: int = 10,
         statement_timeout_seconds: int = 10,
         idle_in_transaction_session_timeout_seconds: int = 15,
+        lock_timeout_ms: int | None = None,
+        statement_timeout_ms: int | None = None,
+        idle_in_transaction_session_timeout_ms: int | None = None,
     ) -> None:
         self._session = session
-        self._lock_timeout_seconds = _validate_positive_seconds(
-            "lock_timeout_seconds", lock_timeout_seconds
+        self._lock_timeout_ms = (
+            _validate_positive_int("lock_timeout_ms", lock_timeout_ms)
+            if lock_timeout_ms is not None
+            else _validate_positive_int("lock_timeout_seconds", lock_timeout_seconds) * 1000
         )
-        self._statement_timeout_seconds = _validate_positive_seconds(
-            "statement_timeout_seconds", statement_timeout_seconds
+        self._statement_timeout_ms = (
+            _validate_positive_int("statement_timeout_ms", statement_timeout_ms)
+            if statement_timeout_ms is not None
+            else _validate_positive_int("statement_timeout_seconds", statement_timeout_seconds)
+            * 1000
         )
-        self._idle_in_tx_timeout_seconds = _validate_positive_seconds(
-            "idle_in_transaction_session_timeout_seconds",
-            idle_in_transaction_session_timeout_seconds,
+        self._idle_in_tx_timeout_ms = (
+            _validate_positive_int(
+                "idle_in_transaction_session_timeout_ms",
+                idle_in_transaction_session_timeout_ms,
+            )
+            if idle_in_transaction_session_timeout_ms is not None
+            else _validate_positive_int(
+                "idle_in_transaction_session_timeout_seconds",
+                idle_in_transaction_session_timeout_seconds,
+            )
+            * 1000
         )
 
     async def add(self, event: OutboxEvent) -> UUID:
@@ -94,18 +110,15 @@ class PostgresOutboxRepository:
         if batch_size <= 0:
             raise ValueError("batch_size must be a positive integer")
 
-        # Transaction-scoped timeouts (design.md §10). PostgreSQL SET LOCAL does not accept
-        # bind parameters, so validated positive integers are interpolated directly.
+        # Transaction-scoped millisecond timeouts (design.md §10). PostgreSQL SET LOCAL does not
+        # accept bind parameters, so validated positive integers are interpolated directly.
+        await self._session.execute(text(f"SET LOCAL lock_timeout = '{self._lock_timeout_ms}ms'"))
         await self._session.execute(
-            text(f"SET LOCAL lock_timeout = '{self._lock_timeout_seconds}s'")
-        )
-        await self._session.execute(
-            text(f"SET LOCAL statement_timeout = '{self._statement_timeout_seconds}s'")
+            text(f"SET LOCAL statement_timeout = '{self._statement_timeout_ms}ms'")
         )
         await self._session.execute(
             text(
-                "SET LOCAL idle_in_transaction_session_timeout = "
-                f"'{self._idle_in_tx_timeout_seconds}s'"
+                f"SET LOCAL idle_in_transaction_session_timeout = '{self._idle_in_tx_timeout_ms}ms'"
             )
         )
 

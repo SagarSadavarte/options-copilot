@@ -56,7 +56,11 @@ def test_openapi_v1_yaml_valid_and_matches_design_paths() -> None:
     assert "200" in paths["/health/live"]["get"]["responses"]
     assert set(paths["/health/ready"]["get"]["responses"].keys()) == {"200", "503"}
     assert "200" in paths["/api/v1/markets"]["get"]["responses"]
-    assert set(paths["/api/v1/markets/{code}"]["get"]["responses"].keys()) == {"200", "404"}
+    assert set(paths["/api/v1/markets/{code}"]["get"]["responses"].keys()) == {
+        "200",
+        "404",
+        "422",
+    }
 
     markets_schema = paths["/api/v1/markets"]["get"]["responses"]["200"]["content"][
         "application/json"

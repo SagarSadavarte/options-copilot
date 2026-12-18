@@ -92,6 +92,7 @@ def test_live_fastapi_responses_conform_to_openapi_v1() -> None:
                     ("/api/v1/markets", "/api/v1/markets", 200),
                     ("/api/v1/markets/us", "/api/v1/markets/{code}", 200),
                     ("/api/v1/markets/zz", "/api/v1/markets/{code}", 404),
+                    ("/api/v1/markets/US_BAD", "/api/v1/markets/{code}", 422),
                 ]
                 for url, spec_path, expected_status in checks:
                     resp = await client.get(url)

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Self
 
@@ -10,6 +12,32 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from options_copilot.core.config.gate import AppEnv, parse_app_env
 from options_copilot.core.errors import ConfigurationError
+
+
+def seconds_to_ms(value: float | int, *, name: str = "timeout") -> int:
+    """Convert positive finite seconds to exact integer milliseconds via Decimal.
+
+    Rejects booleans, non-finite values (NaN/Inf), values <= 0, and sub-millisecond
+    remainders (e.g. 5.0001s) to avoid ambiguous binary-float rounding (design.md §10).
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{name} must be a positive number")
+    if not math.isfinite(value):
+        raise ValueError(f"{name} must be finite")
+    if value <= 0:
+        raise ValueError(f"{name} must be positive")
+    try:
+        scaled = Decimal(str(value)) * Decimal(1000)
+    except InvalidOperation as exc:
+        raise ValueError(f"{name} must be a valid finite number") from exc
+    if scaled != scaled.to_integral_value():
+        raise ValueError(
+            f"{name} ({value!r}s) has sub-millisecond precision; specify exact milliseconds"
+        )
+    ms = int(scaled)
+    if ms < 1:
+        raise ValueError(f"{name} must be at least 1 millisecond")
+    return ms
 
 
 def _default_markets_dir() -> Path:
@@ -46,6 +74,25 @@ class Settings(BaseSettings):
     partition_months_ahead: int = 3
     min_future_partitions: int = 2
 
+    @property
+    def publish_timeout_ms(self) -> int:
+        return seconds_to_ms(self.publish_timeout_seconds, name="publish_timeout_seconds")
+
+    @property
+    def lock_timeout_ms(self) -> int:
+        return seconds_to_ms(self.lock_timeout_seconds, name="lock_timeout_seconds")
+
+    @property
+    def statement_timeout_ms(self) -> int:
+        return seconds_to_ms(self.statement_timeout_seconds, name="statement_timeout_seconds")
+
+    @property
+    def idle_in_transaction_session_timeout_ms(self) -> int:
+        return seconds_to_ms(
+            self.idle_in_transaction_session_timeout_seconds,
+            name="idle_in_transaction_session_timeout_seconds",
+        )
+
     @field_validator("app_env", mode="before")
     @classmethod
     def _validate_app_env(cls, value: object) -> AppEnv:
@@ -62,21 +109,31 @@ class Settings(BaseSettings):
             raise ValueError("database_url must not be empty")
         if not self.redis_url.strip():
             raise ValueError("redis_url must not be empty")
-        if (
-            self.publish_timeout_seconds <= 0
-            or self.lock_timeout_seconds <= 0
-            or self.statement_timeout_seconds <= 0
-            or self.idle_in_transaction_session_timeout_seconds <= 0
-        ):
-            raise ValueError("All relay timeouts must be positive")
-        if not (self.publish_timeout_seconds < self.lock_timeout_seconds):
+        publish_ms = seconds_to_ms(self.publish_timeout_seconds, name="publish_timeout_seconds")
+        lock_ms = seconds_to_ms(self.lock_timeout_seconds, name="lock_timeout_seconds")
+        statement_ms = seconds_to_ms(
+            self.statement_timeout_seconds, name="statement_timeout_seconds"
+        )
+        idle_ms = seconds_to_ms(
+            self.idle_in_transaction_session_timeout_seconds,
+            name="idle_in_transaction_session_timeout_seconds",
+        )
+        if not (publish_ms < lock_ms):
             raise ValueError(
-                "publish_timeout_seconds must be strictly less than lock_timeout_seconds"
+                "publish_timeout_seconds must be strictly less than lock_timeout_seconds "
+                f"after millisecond conversion ({publish_ms}ms vs {lock_ms}ms)"
             )
-        if not (self.lock_timeout_seconds < self.idle_in_transaction_session_timeout_seconds):
+        if not (lock_ms < idle_ms):
             raise ValueError(
                 "lock_timeout_seconds must be strictly less than "
-                "idle_in_transaction_session_timeout_seconds"
+                "idle_in_transaction_session_timeout_seconds "
+                f"after millisecond conversion ({lock_ms}ms vs {idle_ms}ms)"
+            )
+        if not (statement_ms < idle_ms):
+            raise ValueError(
+                "statement_timeout_seconds must be strictly less than "
+                "idle_in_transaction_session_timeout_seconds "
+                f"after millisecond conversion ({statement_ms}ms vs {idle_ms}ms)"
             )
         if self.outbox_batch_size < 1:
             raise ValueError("outbox_batch_size must be >= 1")

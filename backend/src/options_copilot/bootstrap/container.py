@@ -175,11 +175,9 @@ def build_container(
     def _outbox_repo_factory(uow: AsyncSqlAlchemyUnitOfWork) -> PostgresOutboxRepository:
         return PostgresOutboxRepository(
             uow.session,
-            lock_timeout_seconds=int(settings.lock_timeout_seconds),
-            statement_timeout_seconds=int(settings.statement_timeout_seconds),
-            idle_in_transaction_session_timeout_seconds=int(
-                settings.idle_in_transaction_session_timeout_seconds
-            ),
+            lock_timeout_ms=settings.lock_timeout_ms,
+            statement_timeout_ms=settings.statement_timeout_ms,
+            idle_in_transaction_session_timeout_ms=settings.idle_in_transaction_session_timeout_ms,
         )
 
     readiness_inner = ReadinessCheckUseCase(

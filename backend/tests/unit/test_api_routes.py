@@ -185,9 +185,14 @@ def test_markets_list_get_no_leaks_and_identical_404() -> None:
             assert single.status_code == 200
             assert single.json() == item
 
-            # Invalid market code pattern rejected consistently with OpenAPI ^[a-z]{2,4}$.
-            invalid = await client.get("/api/v1/markets/US_BAD")
-            assert invalid.status_code == 422
+            # Invalid market code syntax returns safe ErrorResponse 422 (not FastAPI detail).
+            for bad in ("US_BAD", "a", "abcde"):
+                invalid = await client.get(f"/api/v1/markets/{bad}")
+                assert invalid.status_code == 422
+                assert invalid.json() == {
+                    "code": "INVALID_MARKET_CODE",
+                    "message": "Invalid market code.",
+                }
 
         async with AsyncClient(
             transport=ASGITransport(app=prod_app), base_url="http://test"

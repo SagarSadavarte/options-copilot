@@ -498,7 +498,15 @@ def test_rejects_invalid_currency(bad_currency: str) -> None:
         )
 
 
-@pytest.mark.parametrize("bad_code", ["XX", "x", "xxx", "12"])
+@pytest.mark.parametrize("good_code", ["us", "abc", "abcd"])
+def test_accepts_two_to_four_letter_market_code(good_code: str) -> None:
+    u = dataclasses.replace(_sample_underlying(), market_code=good_code)
+    assert u.market_code == good_code
+    s = dataclasses.replace(_sample_snapshot(), market_code=good_code)
+    assert s.market_code == good_code
+
+
+@pytest.mark.parametrize("bad_code", ["US", "XX", "a", "abcde", "12", "ab_c"])
 def test_rejects_invalid_market_code(bad_code: str) -> None:
     with pytest.raises(ValueError, match="market_code"):
         dataclasses.replace(_sample_underlying(), market_code=bad_code)

@@ -12,7 +12,7 @@ from pydantic import ValidationError
 
 from options_copilot.bootstrap import settings as settings_module
 from options_copilot.bootstrap.api_app import create_app
-from options_copilot.bootstrap.settings import Settings
+from options_copilot.bootstrap.settings import Settings, seconds_to_ms
 from options_copilot.core.errors import MarketProfileValidationError
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -56,6 +56,57 @@ def test_invalid_timeout_ordering_raises_validation_error() -> None:
             redis_url=DUMMY_REDIS,
             publish_timeout_seconds=0.0,
             lock_timeout_seconds=10.0,
+            idle_in_transaction_session_timeout_seconds=15.0,
+        )
+
+
+def test_millisecond_timeout_precision_and_statement_timeout_validation() -> None:
+    cfg = Settings(
+        database_url=DUMMY_DB,
+        redis_url=DUMMY_REDIS,
+        publish_timeout_seconds=5.0,
+        lock_timeout_seconds=5.5,
+        statement_timeout_seconds=5.25,
+        idle_in_transaction_session_timeout_seconds=6.0,
+    )
+    assert cfg.publish_timeout_ms == 5000
+    assert cfg.lock_timeout_ms == 5500
+    assert cfg.statement_timeout_ms == 5250
+    assert cfg.idle_in_transaction_session_timeout_ms == 6000
+    assert seconds_to_ms(0.001) == 1
+
+    # Sub-millisecond remainder rejected (no ambiguous float rounding).
+    with pytest.raises(ValidationError, match="millisecond"):
+        Settings(
+            database_url=DUMMY_DB,
+            redis_url=DUMMY_REDIS,
+            publish_timeout_seconds=5.0,
+            lock_timeout_seconds=5.0001,
+            idle_in_transaction_session_timeout_seconds=15.0,
+        )
+
+    # Non-finite values rejected.
+    with pytest.raises(ValidationError):
+        Settings(
+            database_url=DUMMY_DB,
+            redis_url=DUMMY_REDIS,
+            publish_timeout_seconds=float("nan"),
+        )
+    with pytest.raises(ValidationError):
+        Settings(
+            database_url=DUMMY_DB,
+            redis_url=DUMMY_REDIS,
+            lock_timeout_seconds=float("inf"),
+        )
+
+    # statement_timeout must be strictly less than idle_in_transaction_session_timeout.
+    with pytest.raises(ValidationError, match="statement_timeout"):
+        Settings(
+            database_url=DUMMY_DB,
+            redis_url=DUMMY_REDIS,
+            publish_timeout_seconds=5.0,
+            lock_timeout_seconds=10.0,
+            statement_timeout_seconds=15.0,
             idle_in_transaction_session_timeout_seconds=15.0,
         )
 
