@@ -23,6 +23,7 @@ from options_copilot.adapters.persistence.tables import (
 )
 from options_copilot.core.canonical.enums import (
     ContractStatus,
+    CorporateActionStatus,
     CorporateActionType,
     CorporateEventType,
     DayCountConvention,
@@ -395,15 +396,12 @@ class PostgresMarketDataRepository:
                 "action_id": a.action_id,
                 "underlying_id": a.underlying_id,
                 "market_code": a.market_code,
-                # Temporary canonical fallback until T-032 adds corporate_action_key/status.
-                "corporate_action_key": (
-                    f"canonical:{a.action_type.value}:{a.effective_date.isoformat()}"
-                ),
+                "corporate_action_key": a.corporate_action_key,
                 "action_type": a.action_type.value,
                 "effective_date": a.effective_date,
                 "ratio_numerator": a.ratio_numerator,
                 "ratio_denominator": a.ratio_denominator,
-                "status": "announced",
+                "status": a.status.value,
                 "details": to_jsonable(a.details),
                 "known_at_ts_utc": a.known_at_ts_utc,
             }
@@ -417,14 +415,15 @@ class PostgresMarketDataRepository:
         cutoff_utc = _validate_cutoff(cutoff)
         _validate_date_range(start_date, end_date)
         t = corporate_actions_table
+        # Resolve latest eligible revision per (underlying_id, corporate_action_key)
+        # BEFORE filtering effective_date so postponed actions do not resurrect stale dates.
         latest = (
             select(t)
-            .distinct(t.c.underlying_id, t.c.action_type, t.c.effective_date)
+            .distinct(t.c.underlying_id, t.c.corporate_action_key)
             .where(t.c.underlying_id == underlying_id, t.c.known_at_ts_utc <= cutoff_utc)
             .order_by(
                 t.c.underlying_id,
-                t.c.action_type,
-                t.c.effective_date,
+                t.c.corporate_action_key,
                 t.c.known_at_ts_utc.desc(),
             )
             .subquery()
@@ -432,7 +431,7 @@ class PostgresMarketDataRepository:
         stmt = (
             select(latest)
             .where(latest.c.effective_date >= start_date, latest.c.effective_date <= end_date)
-            .order_by(latest.c.effective_date, latest.c.action_type)
+            .order_by(latest.c.effective_date, latest.c.corporate_action_key)
         )
         rows = (await self._session.execute(stmt)).mappings().all()
         return tuple(
@@ -440,10 +439,12 @@ class PostgresMarketDataRepository:
                 action_id=r["action_id"],
                 underlying_id=r["underlying_id"],
                 market_code=r["market_code"],
+                corporate_action_key=r["corporate_action_key"],
                 action_type=CorporateActionType(r["action_type"]),
                 effective_date=r["effective_date"],
                 ratio_numerator=r["ratio_numerator"],
                 ratio_denominator=r["ratio_denominator"],
+                status=CorporateActionStatus(r["status"]),
                 details=r["details"],
                 known_at_ts_utc=r["known_at_ts_utc"].astimezone(UTC),
             )

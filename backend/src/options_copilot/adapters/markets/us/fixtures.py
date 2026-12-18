@@ -8,6 +8,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from options_copilot.core.canonical.enums import (
+    CorporateActionStatus,
     CorporateActionType,
     CorporateEventType,
     DayCountConvention,
@@ -182,10 +183,12 @@ class FixtureUsCorporateEventsClient:
                 action_id=UUID("00000000-0000-0000-0000-000000000501"),
                 underlying_id=SAMPLE_AAPL_ID,
                 market_code="us",
+                corporate_action_key="vendor:fixture:aapl-split-2025-02-10",
                 action_type=CorporateActionType.SPLIT,
                 effective_date=date(2025, 2, 10),
                 ratio_numerator=Decimal("2"),
                 ratio_denominator=Decimal("1"),
+                status=CorporateActionStatus.CONFIRMED,
                 details={},
                 known_at_ts_utc=_REV1_KNOWN,
             ),

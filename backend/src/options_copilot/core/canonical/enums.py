@@ -120,6 +120,12 @@ class CorporateActionType(StrEnum):
     OTHER = "other"
 
 
+class CorporateActionStatus(StrEnum):
+    ANNOUNCED = "announced"
+    CONFIRMED = "confirmed"
+    CANCELLED = "cancelled"
+
+
 class AuditCategory(StrEnum):
     SYSTEM = "SYSTEM"
     OUTBOX_DEAD_LETTER = "OUTBOX_DEAD_LETTER"

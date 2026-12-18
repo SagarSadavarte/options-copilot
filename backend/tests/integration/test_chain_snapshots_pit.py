@@ -19,6 +19,7 @@ from options_copilot.adapters.persistence.market_data_repo import PostgresMarket
 from options_copilot.adapters.persistence.uow import AsyncSqlAlchemyUnitOfWork
 from options_copilot.core.canonical.enums import (
     ContractStatus,
+    CorporateActionStatus,
     CorporateActionType,
     DayCountConvention,
     ExerciseStyle,
@@ -210,10 +211,12 @@ def test_chain_snapshots_distinct_on_as_of_read_and_ping(repo_logins: MemberLogi
                 action_id=uuid4(),
                 underlying_id=uid,
                 market_code=mkt,
+                corporate_action_key="canonical:split:2026-06-15",
                 action_type=CorporateActionType.SPLIT,
                 effective_date=AS_OF,
                 ratio_numerator=Decimal("2"),
                 ratio_denominator=Decimal("1"),
+                status=CorporateActionStatus.ANNOUNCED,
                 details={"note": "2-for-1"},
                 known_at_ts_utc=REV1_TS,
             )

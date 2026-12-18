@@ -627,3 +627,232 @@ def test_lifecycle_pit_reconstruction_underlyings_and_contracts(
         assert _sqlstate(bad_eff.value) == "23514"
 
     asyncio.run(_run())
+
+
+def test_corporate_action_revisions_postponement_cancellation_and_constraints(
+    pit_env: tuple[str, MemberLogins, UUID, str],
+) -> None:
+    """AC-021: Stable key across revisions, date moves, cancellation, and DB check/unique gates."""
+    from options_copilot.adapters.persistence.engine import (
+        create_async_db_engine,
+        create_session_factory,
+    )
+    from options_copilot.adapters.persistence.market_data_repo import PostgresMarketDataRepository
+    from options_copilot.adapters.persistence.uow import AsyncSqlAlchemyUnitOfWork
+    from options_copilot.core.canonical.enums import CorporateActionStatus, CorporateActionType
+    from options_copilot.core.canonical.models import (
+        CorporateAction,
+        make_canonical_corporate_action_key,
+        make_vendor_corporate_action_key,
+    )
+
+    _, logins, _, _ = pit_env
+    u_id = uuid4()
+    t1 = datetime(2026, 4, 1, 12, 0, tzinfo=UTC)
+    t2 = datetime(2026, 4, 5, 12, 0, tzinfo=UTC)
+    t3 = datetime(2026, 4, 10, 12, 0, tzinfo=UTC)
+    t4 = datetime(2026, 4, 15, 12, 0, tzinfo=UTC)
+
+    split_key = make_vendor_corporate_action_key("polygon", "evt-split-99")
+    canon_a = make_canonical_corporate_action_key(
+        CorporateActionType.SPECIAL_DIVIDEND, date(2026, 5, 1), disambiguator="tranche-a"
+    )
+    canon_b = make_canonical_corporate_action_key(
+        CorporateActionType.SPECIAL_DIVIDEND, date(2026, 5, 1), disambiguator="tranche-b"
+    )
+
+    async def _run() -> None:
+        await _exec(
+            logins.worker_url,
+            "INSERT INTO shared.underlyings "
+            "(underlying_id, market_code, ticker, instrument_class, currency, status, "
+            "effective_start_date, known_at_ts_utc) "
+            "VALUES (:id, 'xx', :tk, 'equity', 'USD', 'active', '2025-01-01', :ts)",
+            {"id": u_id, "tk": f"CA{u_id.hex[:4]}", "ts": t1},
+        )
+
+        w_eng = create_async_db_engine(logins.worker_url)
+        a_eng = create_async_db_engine(logins.api_url)
+        w_sf = create_session_factory(w_eng)
+        a_sf = create_session_factory(a_eng)
+        try:
+            async with AsyncSqlAlchemyUnitOfWork(w_sf) as uow:
+                w_repo = PostgresMarketDataRepository(uow.session)
+                # Rev 1: announced for May 10.
+                rev1 = CorporateAction(
+                    action_id=uuid4(),
+                    underlying_id=u_id,
+                    market_code="xx",
+                    corporate_action_key=split_key,
+                    action_type=CorporateActionType.SPLIT,
+                    effective_date=date(2026, 5, 10),
+                    ratio_numerator=Decimal("2"),
+                    ratio_denominator=Decimal("1"),
+                    status=CorporateActionStatus.ANNOUNCED,
+                    details={"rev": 1},
+                    known_at_ts_utc=t1,
+                )
+                # Rev 2: confirmed and postponed within window to May 20.
+                rev2 = CorporateAction(
+                    action_id=uuid4(),
+                    underlying_id=u_id,
+                    market_code="xx",
+                    corporate_action_key=split_key,
+                    action_type=CorporateActionType.SPLIT,
+                    effective_date=date(2026, 5, 20),
+                    ratio_numerator=Decimal("2"),
+                    ratio_denominator=Decimal("1"),
+                    status=CorporateActionStatus.CONFIRMED,
+                    details={"rev": 2},
+                    known_at_ts_utc=t2,
+                )
+                # Rev 3: postponed OUTSIDE May window to June 5.
+                rev3 = CorporateAction(
+                    action_id=uuid4(),
+                    underlying_id=u_id,
+                    market_code="xx",
+                    corporate_action_key=split_key,
+                    action_type=CorporateActionType.SPLIT,
+                    effective_date=date(2026, 6, 5),
+                    ratio_numerator=Decimal("2"),
+                    ratio_denominator=Decimal("1"),
+                    status=CorporateActionStatus.CONFIRMED,
+                    details={"rev": 3},
+                    known_at_ts_utc=t3,
+                )
+                # Rev 4: cancelled at t4.
+                rev4 = CorporateAction(
+                    action_id=uuid4(),
+                    underlying_id=u_id,
+                    market_code="xx",
+                    corporate_action_key=split_key,
+                    action_type=CorporateActionType.SPLIT,
+                    effective_date=date(2026, 6, 5),
+                    ratio_numerator=Decimal("2"),
+                    ratio_denominator=Decimal("1"),
+                    status=CorporateActionStatus.CANCELLED,
+                    details={"rev": 4},
+                    known_at_ts_utc=t4,
+                )
+                # Two distinct disambiguated actions on the exact same type/date/known_at.
+                sd_a = CorporateAction(
+                    action_id=uuid4(),
+                    underlying_id=u_id,
+                    market_code="xx",
+                    corporate_action_key=canon_a,
+                    action_type=CorporateActionType.SPECIAL_DIVIDEND,
+                    effective_date=date(2026, 5, 1),
+                    ratio_numerator=None,
+                    ratio_denominator=None,
+                    status=CorporateActionStatus.ANNOUNCED,
+                    details={"tranche": "a"},
+                    known_at_ts_utc=t1,
+                )
+                sd_b = CorporateAction(
+                    action_id=uuid4(),
+                    underlying_id=u_id,
+                    market_code="xx",
+                    corporate_action_key=canon_b,
+                    action_type=CorporateActionType.SPECIAL_DIVIDEND,
+                    effective_date=date(2026, 5, 1),
+                    ratio_numerator=None,
+                    ratio_denominator=None,
+                    status=CorporateActionStatus.ANNOUNCED,
+                    details={"tranche": "b"},
+                    known_at_ts_utc=t1,
+                )
+                await w_repo.append_corporate_actions([rev1, rev2, rev3, rev4, sd_a, sd_b])
+                await uow.commit()
+
+            may_start, may_end = date(2026, 5, 1), date(2026, 5, 31)
+            jun_start, jun_end = date(2026, 6, 1), date(2026, 6, 30)
+
+            async with AsyncSqlAlchemyUnitOfWork(a_sf) as uow:
+                a_repo = PostgresMarketDataRepository(uow.session)
+
+                # At t1: May window has split (May 10, announced) + 2 disambiguated special divs.
+                at_t1 = await a_repo.get_corporate_actions_as_of(u_id, may_start, may_end, t1)
+                assert len(at_t1) == 3
+                splits_t1 = [a for a in at_t1 if a.corporate_action_key == split_key]
+                assert len(splits_t1) == 1
+                assert splits_t1[0].effective_date == date(2026, 5, 10)
+                assert splits_t1[0].status is CorporateActionStatus.ANNOUNCED
+                assert splits_t1[0].is_active is True
+
+                # At t2: split moved to May 20 (confirmed); stale May 10 row NOT duplicated.
+                at_t2 = await a_repo.get_corporate_actions_as_of(u_id, may_start, may_end, t2)
+                splits_t2 = [a for a in at_t2 if a.corporate_action_key == split_key]
+                assert len(splits_t2) == 1
+                assert splits_t2[0].effective_date == date(2026, 5, 20)
+                assert splits_t2[0].status is CorporateActionStatus.CONFIRMED
+
+                # At t3: split moved OUT of May window to June 5 (does NOT resurrect May rows).
+                at_t3_may = await a_repo.get_corporate_actions_as_of(u_id, may_start, may_end, t3)
+                assert [a for a in at_t3_may if a.corporate_action_key == split_key] == []
+                at_t3_jun = await a_repo.get_corporate_actions_as_of(u_id, jun_start, jun_end, t3)
+                assert len(at_t3_jun) == 1
+                assert at_t3_jun[0].effective_date == date(2026, 6, 5)
+                assert at_t3_jun[0].is_active is True
+
+                # At t4: cancelled revision preserved for PIT history, excluded from is_active.
+                at_t4_jun = await a_repo.get_corporate_actions_as_of(u_id, jun_start, jun_end, t4)
+                assert len(at_t4_jun) == 1
+                assert at_t4_jun[0].status is CorporateActionStatus.CANCELLED
+                assert at_t4_jun[0].is_active is False
+
+            # Duplicate (underlying_id, corporate_action_key, known_at_ts_utc) -> 23505.
+            with pytest.raises(IntegrityError) as dup_exc:
+                async with AsyncSqlAlchemyUnitOfWork(w_sf) as uow:
+                    await PostgresMarketDataRepository(uow.session).append_corporate_actions(
+                        [
+                            CorporateAction(
+                                action_id=uuid4(),
+                                underlying_id=u_id,
+                                market_code="xx",
+                                corporate_action_key=split_key,
+                                action_type=CorporateActionType.SPLIT,
+                                effective_date=date(2026, 5, 10),
+                                ratio_numerator=Decimal("2"),
+                                ratio_denominator=Decimal("1"),
+                                status=CorporateActionStatus.ANNOUNCED,
+                                details={},
+                                known_at_ts_utc=t1,
+                            )
+                        ]
+                    )
+                    await uow.commit()
+            assert _sqlstate(dup_exc.value) == "23505"
+        finally:
+            await w_eng.dispose()
+            await a_eng.dispose()
+
+        # DB CHECK constraints reject blank key, invalid action_type/status, non-positive ratios.
+        bad_cases = [
+            ("   ", "split", "announced", Decimal("2"), Decimal("1")),
+            ("canonical:bad:2026-05-01", "bogus_type", "announced", Decimal("2"), Decimal("1")),
+            ("canonical:split:2026-05-02", "split", "bogus_status", Decimal("2"), Decimal("1")),
+            ("canonical:split:2026-05-03", "split", "announced", Decimal("0"), Decimal("1")),
+            ("canonical:split:2026-05-04", "split", "announced", Decimal("2"), Decimal("-1")),
+        ]
+        for ckey, atype, st, rnum, rden in bad_cases:
+            with pytest.raises(IntegrityError) as chk_exc:
+                await _exec(
+                    logins.worker_url,
+                    "INSERT INTO shared.corporate_actions "
+                    "(action_id, underlying_id, market_code, corporate_action_key, action_type, "
+                    "effective_date, ratio_numerator, ratio_denominator, status, known_at_ts_utc) "
+                    "VALUES (:id, :uid, 'xx', :ckey, :atype, '2026-05-01', :rn, :rd, :st, :ts)",
+                    {
+                        "id": uuid4(),
+                        "uid": u_id,
+                        "ckey": ckey,
+                        "atype": atype,
+                        "rn": rnum,
+                        "rd": rden,
+                        "st": st,
+                        "ts": t1,
+                    },
+                )
+            assert _sqlstate(chk_exc.value) == "23514"
+
+    asyncio.run(_run())

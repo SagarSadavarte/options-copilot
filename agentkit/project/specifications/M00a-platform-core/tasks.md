@@ -53,7 +53,7 @@ approved_at: ""
 | `T-029`  | [x]    | M00a-R2: Outbox reliability (lease-based claim, `F1/F2/F8/F10` & `0006` lease DDL)  | `AC-017`, `AC-018`, `AC-024`, `AC-026` (`F1`, `F2`, `F8`, `F10`)                    | `T-028`                                                                   | `[T-029]`  |
 | `T-030`  | [x]    | M00a-R2: Historical partitions (`ensure_partition_range` & backfill tests, `F3`)    | `AC-019` (`F3`)                                                                                 | `T-029`                                                                   | `[T-030]`  |
 | `T-031`  | [x]    | M00a-R2: Lifecycle PIT reconstruction & UTC/cutoff validation (`F4`)                  | `AC-020` (`F4`)                                                                                 | `T-029`                                                                   | `[T-031]`  |
-| `T-032`  | [ ]    | M00a-R2: Corporate action revisions (stable key & cancellation, `F5`)                 | `AC-021` (`F5`)                                                                                 | `T-031`                                                                   |              |
+| `T-032`  | [x]    | M00a-R2: Corporate action revisions (stable key & cancellation, `F5`)                 | `AC-021` (`F5`)                                                                                 | `T-031`                                                                   | `[T-032]`  |
 | `T-033`  | [ ]    | M00a-R2: Database security (grants, default privs & `SECURITY DEFINER`, `F6/F7/F9`) | `AC-022`, `AC-023`, `AC-025` (`F6`, `F7`, `F9`)                                         | `T-029`                                                                   |              |
 | `T-034`  | [ ]    | M00a-R2: Final verification (`verification-report.md` & `INDEX.md` sync)            | `AC-001`–`AC-026`                                                                              | `T-030`, `T-032`, `T-033`                                             |              |
 
@@ -804,7 +804,7 @@ approved_at: ""
 
 ### `T-032`: M00a-R2 — Corporate action revisions (`F5`)
 
-- **Status:** `[ ]`
+- **Status:** `[x]`
 - **Links:** `AC-021` (`F5`)
 - **Depends On:** `T-031`
 - **Scope (Files / Components):**
@@ -812,9 +812,9 @@ approved_at: ""
   - `backend/src/options_copilot/adapters/persistence/{tables.py,market_data_repo.py}` (persist & `DISTINCT ON (underlying_id, corporate_action_key)` before `effective_date` window filter)
   - `backend/src/options_copilot/adapters/markets/us/fixtures.py` & affected unit/integration tests (`test_canonical_models.py`, `test_chain_snapshots_pit.py`, `test_pit_immutability_and_lifecycle.py`)
 - **Definition of Done:**
-  - [ ] Failing tests written first covering `AC-021` (moved `effective_date`, cancellation, invalid `action_type`/`status`/ratio `23514`).
-  - [ ] Unit, PostgreSQL 16 integration, `ruff`, `mypy --strict`, and `lint-imports` pass.
-  - [ ] Committed as `feat(core,persistence): add drift-free corporate_action_key and status [T-032]`.
+  - [x] Failing tests written first covering `AC-021` (moved `effective_date`, cancellation, invalid `action_type`/`status`/ratio `23514`).
+  - [x] Unit, PostgreSQL 16 integration, `ruff`, `mypy --strict`, and `lint-imports` pass.
+  - [x] Committed as `feat(core,persistence): add drift-free corporate_action_key and status [T-032]`.
 
 ### `T-033`: M00a-R2 — Database security (`F6`, `F7`, `F9`)
 

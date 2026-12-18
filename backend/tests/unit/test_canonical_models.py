@@ -183,10 +183,12 @@ def test_all_models_are_frozen_dataclasses() -> None:
             action_id=uuid4(),
             underlying_id=uuid4(),
             market_code="xx",
+            corporate_action_key="canonical:split:2026-06-15",
             action_type=enums.CorporateActionType.SPLIT,
             effective_date=SAMPLE_DATE,
             ratio_numerator=Decimal("2"),
             ratio_denominator=Decimal("1"),
+            status=enums.CorporateActionStatus.ANNOUNCED,
             details={},
             known_at_ts_utc=UTC_TS,
         ),
@@ -284,10 +286,12 @@ def test_underlying_exposes_survivorship_fields() -> None:
             action_id=uuid4(),
             underlying_id=uuid4(),
             market_code="xx",
+            corporate_action_key="canonical:split:2026-06-15",
             action_type=enums.CorporateActionType.SPLIT,
             effective_date=SAMPLE_DATE,
             ratio_numerator=None,
             ratio_denominator=None,
+            status=enums.CorporateActionStatus.ANNOUNCED,
             details={},
             known_at_ts_utc=NAIVE_TS,
         ),
@@ -551,3 +555,74 @@ def test_underlying_bar_ohlc_sanity(o: str, h: str, low: str, c: str) -> None:
             low=Decimal(low),
             close=Decimal(c),
         )
+
+
+def test_corporate_action_status_identity_and_validation() -> None:
+    assert {s.value for s in enums.CorporateActionStatus} == {
+        "announced",
+        "confirmed",
+        "cancelled",
+    }
+    assert models.make_vendor_corporate_action_key("polygon", "evt-123") == "vendor:polygon:evt-123"
+    assert (
+        models.make_canonical_corporate_action_key(enums.CorporateActionType.SPLIT, SAMPLE_DATE)
+        == "canonical:split:2026-01-15"
+    )
+    assert (
+        models.make_canonical_corporate_action_key(
+            enums.CorporateActionType.SPLIT, SAMPLE_DATE, disambiguator="b"
+        )
+        == "canonical:split:2026-01-15:b"
+    )
+
+    aid = uuid4()
+    for bad_key in ("", "   ", " canonical:split:2026-06-15", "bare-key", "vendor:only", str(aid)):
+        with pytest.raises(ValueError, match="corporate_action_key"):
+            models.CorporateAction(
+                action_id=aid,
+                underlying_id=uuid4(),
+                market_code="xx",
+                corporate_action_key=bad_key,
+                action_type=enums.CorporateActionType.SPLIT,
+                effective_date=SAMPLE_DATE,
+                ratio_numerator=Decimal("2"),
+                ratio_denominator=Decimal("1"),
+                status=enums.CorporateActionStatus.ANNOUNCED,
+                details={},
+                known_at_ts_utc=UTC_TS,
+            )
+
+    for bad_num, bad_den in ((Decimal("0"), Decimal("1")), (Decimal("2"), Decimal("-1"))):
+        with pytest.raises(ValueError, match="ratio"):
+            models.CorporateAction(
+                action_id=uuid4(),
+                underlying_id=uuid4(),
+                market_code="xx",
+                corporate_action_key="canonical:split:2026-06-15",
+                action_type=enums.CorporateActionType.SPLIT,
+                effective_date=SAMPLE_DATE,
+                ratio_numerator=bad_num,
+                ratio_denominator=bad_den,
+                status=enums.CorporateActionStatus.ANNOUNCED,
+                details={},
+                known_at_ts_utc=UTC_TS,
+            )
+
+    cancelled = models.CorporateAction(
+        action_id=uuid4(),
+        underlying_id=uuid4(),
+        market_code="xx",
+        corporate_action_key="vendor:v:1",
+        action_type=enums.CorporateActionType.SPLIT,
+        effective_date=SAMPLE_DATE,
+        ratio_numerator=None,
+        ratio_denominator=None,
+        status=enums.CorporateActionStatus.CANCELLED,
+        details={},
+        known_at_ts_utc=UTC_TS,
+    )
+    assert cancelled.is_active is False
+    assert (
+        dataclasses.replace(cancelled, status=enums.CorporateActionStatus.CONFIRMED).is_active
+        is True
+    )

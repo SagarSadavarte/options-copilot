@@ -13,6 +13,7 @@ from uuid import UUID
 from options_copilot.core.canonical.enums import (
     AuditCategory,
     ContractStatus,
+    CorporateActionStatus,
     CorporateActionType,
     CorporateEventType,
     DayCountConvention,
@@ -186,22 +187,85 @@ class ChainSnapshot:
             raise ValueError(f"Field 'bid' ({self.bid}) must be <= 'ask' ({self.ask}).")
 
 
+_CORPORATE_ACTION_KEY_PREFIXES = frozenset({"vendor", "canonical", "legacy"})
+
+
+def make_vendor_corporate_action_key(vendor_name: str, vendor_event_id: str) -> str:
+    """Build a vendor-scoped corporate action key: ``vendor:<vendor_name>:<vendor_event_id>``."""
+    vname = vendor_name.strip()
+    vid = vendor_event_id.strip()
+    if not vname or ":" in vname:
+        raise ValueError("vendor_name must be non-empty and must not contain ':'")
+    if not vid:
+        raise ValueError("vendor_event_id must not be empty")
+    return f"vendor:{vname}:{vid}"
+
+
+def make_canonical_corporate_action_key(
+    action_type: CorporateActionType,
+    initial_effective_date: date,
+    *,
+    disambiguator: str | None = None,
+) -> str:
+    """Build a deterministic fallback key: ``canonical:<action_type>:<YYYY-MM-DD>[:<disamb>]``."""
+    base = f"canonical:{action_type.value}:{initial_effective_date.isoformat()}"
+    if disambiguator is not None:
+        tag = disambiguator.strip()
+        if not tag:
+            raise ValueError("disambiguator must not be blank when provided")
+        return f"{base}:{tag}"
+    return base
+
+
+def _require_corporate_action_key(key: str, action_id: UUID) -> None:
+    if not isinstance(key, str) or not key.strip() or key != key.strip():
+        raise ValueError("Field 'corporate_action_key' must be a non-blank, trimmed string.")
+    if key.lower() == str(action_id).lower():
+        raise ValueError("Field 'corporate_action_key' must not reuse per-revision action_id.")
+    parts = key.split(":")
+    if (
+        len(parts) < 3
+        or parts[0] not in _CORPORATE_ACTION_KEY_PREFIXES
+        or any(not p.strip() for p in parts[1:])
+    ):
+        raise ValueError(
+            "Field 'corporate_action_key' must use a structured prefix "
+            "(vendor:, canonical:, or legacy:) with non-empty segments."
+        )
+
+
 @dataclass(frozen=True, slots=True)
 class CorporateAction:
     action_id: UUID
     underlying_id: UUID
     market_code: str
+    corporate_action_key: str
     action_type: CorporateActionType
     effective_date: date
     ratio_numerator: Decimal | None
     ratio_denominator: Decimal | None
+    status: CorporateActionStatus
     details: Mapping[str, object]
     known_at_ts_utc: datetime
 
     def __post_init__(self) -> None:
         _require_market_code(self.market_code)
+        _require_corporate_action_key(self.corporate_action_key, self.action_id)
+        if not isinstance(self.action_type, CorporateActionType):
+            raise ValueError(f"Invalid action_type: {self.action_type!r}")
+        if not isinstance(self.status, CorporateActionStatus):
+            raise ValueError(f"Invalid status: {self.status!r}")
+        if self.ratio_numerator is not None and self.ratio_numerator <= 0:
+            raise ValueError(f"Field 'ratio_numerator' ({self.ratio_numerator}) must be > 0.")
+        if self.ratio_denominator is not None and self.ratio_denominator <= 0:
+            raise ValueError(f"Field 'ratio_denominator' ({self.ratio_denominator}) must be > 0.")
         _require_utc(self.known_at_ts_utc, "known_at_ts_utc")
         object.__setattr__(self, "details", _freeze_mapping(self.details))
+
+    @property
+    def is_active(self) -> bool:
+        """Return True unless this revision cancels the corporate action."""
+        return self.status is not CorporateActionStatus.CANCELLED
 
     def __hash__(self) -> int:
         return _hash_dataclass(self)
