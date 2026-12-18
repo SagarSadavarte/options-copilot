@@ -45,7 +45,7 @@ approved_at: "2026-12-17"
 | `T-021`  | [x]    | `ListMarketsUseCase`, `GetMarketUseCase` & `ReadinessCheckUseCase`                | `REQ-006`, `REQ-017`, `REQ-019`, `AC-006`, `AC-014`                                       | `T-004`, `T-006`, `T-017`                                             | `[T-021]` |
 | `T-022`  | [x]    | FastAPI routers (`routes_health`, `routes_markets`) & `dependencies.py`           | `REQ-006`, `REQ-017`, `AC-006`, `AC-014`                                                    | `T-020`, `T-021`                                                        | `[T-022]` |
 | `T-023`  | [x]    | Bootstrap composition root (`settings`, `container`, entrypoints)                   | `REQ-004`, `REQ-005`, `REQ-014`, `REQ-017`, `REQ-019`, `AC-004`, `AC-005`, `AC-011` | `T-006`, `T-007`, `T-016`, `T-017`, `T-018`, `T-019`, `T-022` | `[T-023]` |
-| `T-024`  | [ ]    | Integration & contract tests: markets API, health API & OpenAPI v1                      | `REQ-006`, `REQ-017`, `REQ-019`, `AC-006`, `AC-014`                                       | `T-023`                                                                   |        |
+| `T-024`  | [x]    | Integration & contract tests: markets API, health API & OpenAPI v1                      | `REQ-006`, `REQ-017`, `REQ-019`, `AC-006`, `AC-014`                                       | `T-023`                                                                   | `[T-024]` |
 | `T-025`  | [ ]    | Full synthetic market `xx` fitness test (contract #10) & quality gate                 | `REQ-002`, `REQ-003`, `AC-003`                                                                | `T-007b`, `T-023`, `T-024`                                            |        |
 
 ---
@@ -644,7 +644,7 @@ approved_at: "2026-12-17"
 
 ### `T-024`: Integration & contract tests: markets API, health API & OpenAPI v1
 
-- **Status:** `[ ]`
+- **Status:** `[x]`
 - **Links:** `REQ-006`, `REQ-017`, `REQ-019`, `AC-006`, `AC-014`
 - **Depends On:** `T-023`
 - **Scope (Files / Components):**
@@ -664,9 +664,9 @@ approved_at: "2026-12-17"
 - **Implementation Notes (Green / Refactor):**
   - Connect the API test container using `svc_api_login` (direct member `LOGIN INHERIT` role) to verify readiness works under real least-privilege API grants.
 - **Definition of Done:**
-  - [ ] All integration and contract tests pass against real PostgreSQL 16 + Redis (zero `time.sleep`).
-  - [ ] `ruff` clean.
-  - [ ] Committed as `test(api): add markets, health, and OpenAPI v1 contract tests [T-024]`.
+  - [x] All integration and contract tests pass against real PostgreSQL 16 + Redis (zero `time.sleep`).
+  - [x] `ruff` clean.
+  - [x] Committed as `test(api): add markets, health, and OpenAPI v1 contract tests [T-024]`.
 
 ### `T-025`: Full synthetic market `xx` fitness test (contract #10) & quality gate
 
