@@ -17,7 +17,7 @@ First of five sequential platform spec units (`M00a → M00b → M00c → M00d �
 | Requirements        | [`requirements.md`](./requirements.md)               | Approved  | 0.2.3   | Sagar Sadavarte | 2026-12-18  |
 | Design              | [`design.md`](./design.md)                           | Approved  | 0.3.6   | Sagar Sadavarte | 2026-12-18  |
 | Tasks               | [`tasks.md`](./tasks.md)                             | Approved  | 0.1.3   | Sagar Sadavarte | 2026-12-18  |
-| Verification Report | [`verification-report.md`](./verification-report.md) | In Review | 1.0.0   | —          | —          |
+| Verification Report | [`verification-report.md`](./verification-report.md) | In Review | 1.1.0   | —              | —          |
 
 > **Approval History:** Baseline (`0.2.1` / `0.3.4` / `0.1.1`) and `M00a-R` (`0.2.2` / `0.3.5` / `0.1.2`) were **Approved by Sagar Sadavarte on `2026-12-17`** (`92d267d` pushed to `origin/main`). `M00a-R2` hardening amendments (`0.2.3` / `0.3.6` / `0.1.3`) were **Approved by Sagar Sadavarte on `2026-12-18`**.
 
@@ -39,6 +39,6 @@ First of five sequential platform spec units (`M00a → M00b → M00c → M00d �
 
 ## Delivery & Closure Links
 
-- **Branch / PR(s):** `main` (`92d267d` pushed to `origin/main`)
-- **Key Commits:** `534d1c2` (`T-001`–`T-025`), `8e79f4f` (`M00a-R` approved specs), `779c50e` (`[T-026]`), `0cdad62` (`[T-027]`), `92d267d` (`[T-028]`)
-- **Open Defects / Follow-ups:** `M00a-R2` proposed tasks `T-029`–`T-034` (`F1`–`F10`, migration `0006`)
+- **Branch / PR(s):** `main` (`92d267d` pushed to `origin/main`; `M00a-R2` commits local pending sign-off & push)
+- **Key Commits:** `534d1c2` (`T-001`–`T-025`), `8e79f4f` (`M00a-R` approved specs), `779c50e` (`[T-026]`), `0cdad62` (`[T-027]`), `92d267d` (`[T-028]`), `d16c6b7` (`M00a-R2` approved specs), `b6094d8` (`[T-029]`), `c52493a` (`[T-030]`), `95bc638` (`[T-031]`), `cbb0ed8` (`[T-032]`), `edff646` (`[T-033]`)
+- **Open Defects / Follow-ups:** None blocking (`M00a-R2` `T-029`–`T-034` completed locally; `352/352` passing; awaiting human sign-off on `verification-report.md` and push authorization)

@@ -55,7 +55,7 @@ approved_at: ""
 | `T-031`  | [x]    | M00a-R2: Lifecycle PIT reconstruction & UTC/cutoff validation (`F4`)                  | `AC-020` (`F4`)                                                                                 | `T-029`                                                                   | `[T-031]`  |
 | `T-032`  | [x]    | M00a-R2: Corporate action revisions (stable key & cancellation, `F5`)                 | `AC-021` (`F5`)                                                                                 | `T-031`                                                                   | `[T-032]`  |
 | `T-033`  | [x]    | M00a-R2: Database security (grants, default privs & `SECURITY DEFINER`, `F6/F7/F9`) | `AC-022`, `AC-023`, `AC-025` (`F6`, `F7`, `F9`)                                         | `T-029`                                                                   | `[T-033]`  |
-| `T-034`  | [ ]    | M00a-R2: Final verification (`verification-report.md` & `INDEX.md` sync)            | `AC-001`–`AC-026`                                                                              | `T-030`, `T-032`, `T-033`                                             |              |
+| `T-034`  | [x]    | M00a-R2: Final verification (`verification-report.md` & `INDEX.md` sync)            | `AC-001`–`AC-026`                                                                              | `T-030`, `T-032`, `T-033`                                             | `[T-034]`  |
 
 ---
 
@@ -831,16 +831,16 @@ approved_at: ""
 
 ### `T-034`: M00a-R2 — Final verification
 
-- **Status:** `[ ]`
+- **Status:** `[x]`
 - **Links:** `AC-001`–`AC-026`
 - **Depends On:** `T-030`, `T-032`, `T-033`
 - **Scope (Files / Components):**
   - `agentkit/project/specifications/M00a-platform-core/verification-report.md` (`status: In Review`, updated with `AC-017`–`AC-026` and fresh post-R2 coverage)
   - `agentkit/project/specifications/M00a-platform-core/INDEX.md` (sync versions, commits, statuses)
 - **Definition of Done:**
-  - [ ] Full clean `pytest --cov=options_copilot --cov-branch` passes (line `>= 80%`, branch `>= 70%`, `core/` `>= 90%`).
-  - [ ] `ruff`, `lint-imports`, `mypy --strict`, `validate_markets.py`, and `validate.ps1` pass.
-  - [ ] Committed as `docs(M00a): update verification report for M00a-R2 [T-034]`.
+  - [x] Full clean `pytest --cov=options_copilot --cov-branch` passes (line `>= 80%`, branch `>= 70%`, `core/` `>= 90%`).
+  - [x] `ruff`, `lint-imports`, `mypy --strict`, `validate_markets.py`, and `validate.ps1` pass.
+  - [x] Committed as `docs(M00a): update verification report for M00a-R2 [T-034]`.
 
 ---
 

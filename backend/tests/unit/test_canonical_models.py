@@ -626,3 +626,37 @@ def test_corporate_action_status_identity_and_validation() -> None:
         dataclasses.replace(cancelled, status=enums.CorporateActionStatus.CONFIRMED).is_active
         is True
     )
+
+    with pytest.raises(ValueError, match="vendor_name"):
+        models.make_vendor_corporate_action_key("bad:name", "evt-1")
+    with pytest.raises(ValueError, match="vendor_event_id"):
+        models.make_vendor_corporate_action_key("polygon", "   ")
+    with pytest.raises(ValueError, match="disambiguator"):
+        models.make_canonical_corporate_action_key(
+            enums.CorporateActionType.SPLIT, SAMPLE_DATE, disambiguator="  "
+        )
+    with pytest.raises(ValueError, match="action_type"):
+        dataclasses.replace(cancelled, action_type="bogus")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="status"):
+        dataclasses.replace(cancelled, status="bogus")  # type: ignore[arg-type]
+
+    outbox_ev = models.OutboxEvent(
+        event_id=uuid4(),
+        tenant_id=None,
+        aggregate_type="A",
+        aggregate_id="1",
+        event_type="E",
+        event_version=1,
+        payload={},
+        headers={},
+        occurred_at_utc=UTC_TS,
+        status=enums.OutboxStatus.PROCESSING,
+        attempts=0,
+        next_attempt_at_utc=UTC_TS,
+        published_at_utc=None,
+        last_error=None,
+    )
+    with pytest.raises(ValueError, match="locked_by"):
+        models.ClaimedOutboxEvent(
+            event=outbox_ev, lease_token=uuid4(), locked_by="   ", locked_until_utc=UTC_TS
+        )
