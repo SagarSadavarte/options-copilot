@@ -46,7 +46,7 @@ approved_at: "2026-12-17"
 | `T-022`  | [x]    | FastAPI routers (`routes_health`, `routes_markets`) & `dependencies.py`           | `REQ-006`, `REQ-017`, `AC-006`, `AC-014`                                                    | `T-020`, `T-021`                                                        | `[T-022]` |
 | `T-023`  | [x]    | Bootstrap composition root (`settings`, `container`, entrypoints)                   | `REQ-004`, `REQ-005`, `REQ-014`, `REQ-017`, `REQ-019`, `AC-004`, `AC-005`, `AC-011` | `T-006`, `T-007`, `T-016`, `T-017`, `T-018`, `T-019`, `T-022` | `[T-023]` |
 | `T-024`  | [x]    | Integration & contract tests: markets API, health API & OpenAPI v1                      | `REQ-006`, `REQ-017`, `REQ-019`, `AC-006`, `AC-014`                                       | `T-023`                                                                   | `[T-024]` |
-| `T-025`  | [ ]    | Full synthetic market `xx` fitness test (contract #10) & quality gate                 | `REQ-002`, `REQ-003`, `AC-003`                                                                | `T-007b`, `T-023`, `T-024`                                            |        |
+| `T-025`  | [x]    | Full synthetic market `xx` fitness test (contract #10) & quality gate                 | `REQ-002`, `REQ-003`, `AC-003`                                                                | `T-007b`, `T-023`, `T-024`                                            | `[T-025]` |
 
 ---
 
@@ -670,7 +670,7 @@ approved_at: "2026-12-17"
 
 ### `T-025`: Full synthetic market `xx` fitness test (contract #10) & quality gate
 
-- **Status:** `[ ]`
+- **Status:** `[x]`
 - **Links:** `REQ-002`, `REQ-003`, `AC-003`
 - **Depends On:** `T-007b`, `T-023`, `T-024`
 - **Scope (Files / Components):**
@@ -690,9 +690,9 @@ approved_at: "2026-12-17"
     - Assert zero occurrences of `time.sleep` in `backend/tests/`
     - `.\agentkit\core\scripts\validate.ps1` and `python .\agentkit\project\scripts\validate_markets.py`
 - **Definition of Done:**
-  - [ ] Synthetic market `xx` fitness test passes with zero core/app/api edits.
-  - [ ] All 10 boundary contracts, `ruff`, `mypy --strict`, coverage targets, no-`time.sleep` check, `validate.ps1`, and `validate_markets.py` pass.
-  - [ ] Committed as `test(architecture): add synthetic market xx fitness test (contract 10) [T-025]`.
+  - [x] Synthetic market `xx` fitness test passes with zero core/app/api edits.
+  - [x] All 10 boundary contracts, `ruff`, `mypy --strict`, coverage targets, no-`time.sleep` check, `validate.ps1`, and `validate_markets.py` pass.
+  - [x] Committed as `test(architecture): add synthetic market xx fitness test (contract 10) [T-025]`.
 
 ---
 

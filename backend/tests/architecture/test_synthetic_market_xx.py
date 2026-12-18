@@ -7,6 +7,7 @@ served through an in-memory MarketDataAdapter stub with zero changes to producti
 
 from __future__ import annotations
 
+import dataclasses
 import shutil
 from collections.abc import Sequence
 from datetime import UTC, date, datetime
@@ -16,7 +17,10 @@ from uuid import UUID
 
 import pytest
 import yaml
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
+from options_copilot.bootstrap.container import build_container
+from options_copilot.bootstrap.settings import Settings
 from options_copilot.core.canonical.enums import InstrumentClass, IvStatus, UnderlyingStatus
 from options_copilot.core.canonical.models import (
     ChainSnapshot,
@@ -250,3 +254,48 @@ async def test_synthetic_market_xx_stub_resolve_underlying_respects_cutoff() -> 
     before_known = datetime(2026, 6, 15, 20, 0, tzinfo=UTC)
     with pytest.raises(UnderlyingNotFoundError):
         await adapter.resolve_underlying("xx", "SYNTH", AS_OF, before_known)
+
+
+async def test_synthetic_market_xx_wired_via_bootstrap_container(tmp_path: Path) -> None:
+    """Contract #10 (AC-003): Register xx via bootstrap/container with zero core/app/api edits."""
+    markets_dir = _write_xx_profile(tmp_path)
+    settings = Settings(
+        app_env=AppEnv.DEV,
+        database_url="postgresql+asyncpg://user@127.0.0.1:5432/app",
+        redis_url="redis://127.0.0.1:6379/0",
+        markets_dir=markets_dir,
+    )
+    container = build_container(
+        settings,
+        clock=_FixedClock(AS_OF),
+        market_adapters={"xx": _InMemoryXxAdapter()},
+        span_exporter=InMemorySpanExporter(),
+        set_global_otel=False,
+    )
+    try:
+        assert "xx" in container.registry
+        profile = container.registry.get("xx")
+        assert profile is not None
+        assert profile.market_code == "xx"
+
+        assert [p.market_code for p in container.gate.list_visible()] == ["xx"]
+        assert [p.market_code for p in await container.list_markets.execute()] == ["xx"]
+        assert (await container.get_market.execute("xx")).market_code == "xx"
+
+        adapter = container.market_adapters["xx"]
+        latest = await adapter.get_latest_chain("SYNTH")
+        assert len(latest) == 1
+        snap = latest[0]
+        assert isinstance(snap, ChainSnapshot)
+        assert snap.market_code == "xx"
+        with pytest.raises(dataclasses.FrozenInstanceError):
+            snap.market_code = "yy"  # type: ignore[misc]
+
+        history = await adapter.get_history(XX_UNDERLYING_ID, AS_OF, CUTOFF)
+        assert len(history) == 1
+        assert isinstance(history[0], ChainSnapshot)
+
+        before_known = datetime(2026, 6, 15, 20, 0, tzinfo=UTC)
+        assert await adapter.get_history(XX_UNDERLYING_ID, AS_OF, before_known) == ()
+    finally:
+        await container.shutdown()

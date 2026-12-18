@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+from uuid import uuid4
 
 import pytest
 from sqlalchemy import text
@@ -15,19 +16,40 @@ from tests.integration.conftest import BACKEND_DIR, POSTGRES_IMAGE, run_alembic,
 MIGRATION_0001 = BACKEND_DIR / "migrations" / "versions" / "0001_schemas_and_roles.py"
 
 
+@pytest.fixture(scope="module")
+def migrations_db_url(
+    postgres_admin_url: str,
+    postgres_container: PostgresContainer,
+) -> str:
+    """Isolated scratch database so migration tests are independent of other modules' order."""
+    db_name = f"scratch_mig_{uuid4().hex[:8]}"
+
+    async def _create_db() -> None:
+        engine = create_async_engine(postgres_admin_url, isolation_level="AUTOCOMMIT")
+        try:
+            async with engine.connect() as conn:
+                await conn.execute(text(f'CREATE DATABASE "{db_name}"'))
+        finally:
+            await engine.dispose()
+
+    asyncio.run(_create_db())
+    base = to_asyncpg_url(postgres_container.get_connection_url()).rsplit("/", 1)[0]
+    return f"{base}/{db_name}"
+
+
 def test_0001_migration_contains_zero_passwords() -> None:
     assert MIGRATION_0001.is_file(), f"Missing {MIGRATION_0001}"
     source = MIGRATION_0001.read_text(encoding="utf-8")
     assert re.search(r"\bPASSWORD\b", source, re.IGNORECASE) is None
 
 
-def test_0001_schemas_and_roles_upgrade_and_idempotency(postgres_admin_url: str) -> None:
-    run_alembic(postgres_admin_url, "upgrade", "0001")
+def test_0001_schemas_and_roles_upgrade_and_idempotency(migrations_db_url: str) -> None:
+    run_alembic(migrations_db_url, "upgrade", "0001")
     # Re-running upgrade to 0001 must be a safe no-op.
-    run_alembic(postgres_admin_url, "upgrade", "0001")
+    run_alembic(migrations_db_url, "upgrade", "0001")
 
     async def _verify() -> None:
-        engine = create_async_engine(postgres_admin_url)
+        engine = create_async_engine(migrations_db_url)
         try:
             async with engine.connect() as conn:
                 rows = (
@@ -140,15 +162,15 @@ EXPECTED_INDEXES = frozenset(
 
 
 def test_0002_and_0003_tables_partitions_keys_indexes_and_ownership(
-    postgres_admin_url: str,
+    migrations_db_url: str,
 ) -> None:
     """T-009: Upgrade to 0003 verifies all 9 shared + 3 system tables, ownership, and indexes."""
-    run_alembic(postgres_admin_url, "upgrade", "0003")
+    run_alembic(migrations_db_url, "upgrade", "0003")
     # Re-running completed migration must be a safe no-op.
-    run_alembic(postgres_admin_url, "upgrade", "0003")
+    run_alembic(migrations_db_url, "upgrade", "0003")
 
     async def _verify() -> None:
-        engine = create_async_engine(postgres_admin_url)
+        engine = create_async_engine(migrations_db_url)
         try:
             async with engine.connect() as conn:
                 rows = (
@@ -298,13 +320,13 @@ def test_failed_migration_0003_rolls_back_atomically(
 
 
 def test_0004_and_0005_triggers_functions_partitions_and_grants(
-    postgres_admin_url: str,
+    migrations_db_url: str,
 ) -> None:
     """T-010: Upgrade head verifies triggers, SECURITY DEFINER functions, partitions, and grants."""
-    run_alembic(postgres_admin_url, "upgrade", "head")
+    run_alembic(migrations_db_url, "upgrade", "head")
 
     async def _verify() -> None:
-        engine = create_async_engine(postgres_admin_url)
+        engine = create_async_engine(migrations_db_url)
         try:
             async with engine.connect() as conn:
                 rev = await conn.scalar(text("SELECT version_num FROM public.alembic_version"))
