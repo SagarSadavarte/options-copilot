@@ -34,7 +34,7 @@ approved_at: "2026-12-17"
 | `T-010`  | [x]    | Migrations `0004_lifecycle_triggers_and_partitions` & `0005_grants_and_permissions` | `REQ-012`, `REQ-015`, `REQ-018`, `REQ-019`                                                  | `T-009`                                                                   | `[T-010]` |
 | `T-011`  | [x]    | Member-login grants, ownership & `ALTER DEFAULT PRIVILEGES` tests                     | `REQ-018`, `AC-012`                                                                             | `T-010`                                                                   | `[T-011]` |
 | `T-012`  | [x]    | PIT immutability, unique keys & lifecycle trigger tests                                 | `REQ-010`, `REQ-012`, `AC-009`                                                                | `T-010`                                                                   | `[T-012]` |
-| `T-013`  | [ ]    | Async SQLAlchemy engine, UoW & `PostgresMarketDataRepository` (`DISTINCT ON`)       | `REQ-010`, `REQ-011`, `AC-008`                                                                | `T-004`, `T-010`                                                        |        |
+| `T-013`  | [x]    | Async SQLAlchemy engine, UoW & `PostgresMarketDataRepository` (`DISTINCT ON`)       | `REQ-010`, `REQ-011`, `AC-008`                                                                | `T-004`, `T-010`                                                        | `[T-013]` |
 | `T-014`  | [ ]    | `PostgresAuditLogRepository` & `PostgresOutboxRepository.add` (no `RETURNING`)    | `REQ-013`, `REQ-015`, `REQ-018`, `AC-010`, `AC-012`                                       | `T-013`                                                                   |        |
 | `T-015`  | [ ]    | Outbox relay claim/mark (`SKIP LOCKED`, `SET LOCAL`) & `DedupeRepository`         | `REQ-014`, `AC-011`                                                                             | `T-014`                                                                   |        |
 | `T-016`  | [ ]    | `OutboxRelayService` (backoff, timeout, DLQ + audit, crash recovery)                  | `REQ-014`, `AC-011`                                                                             | `T-015`                                                                   |        |
@@ -374,7 +374,7 @@ approved_at: "2026-12-17"
 
 ### `T-013`: Async SQLAlchemy engine, UoW & `PostgresMarketDataRepository` (`DISTINCT ON`)
 
-- **Status:** `[ ]`
+- **Status:** `[x]`
 - **Links:** `REQ-010`, `REQ-011`, `AC-008`
 - **Depends On:** `T-004`, `T-010`
 - **Scope (Files / Components):**
@@ -393,10 +393,10 @@ approved_at: "2026-12-17"
   - Perform inserts with `svc_worker_login` and reads with `svc_api_login` to validate least-privilege compatibility.
   - Return immutable canonical dataclasses from `core/canonical/models.py`.
 - **Definition of Done:**
-  - [ ] Failing tests written first and verified red.
-  - [ ] Both integration test files pass against PostgreSQL 16.
-  - [ ] `ruff` and `lint-imports` pass.
-  - [ ] Committed as `feat(persistence): add async UoW and PIT MarketDataRepository [T-013]`.
+  - [x] Failing tests written first and verified red.
+  - [x] Both integration test files pass against PostgreSQL 16.
+  - [x] `ruff` and `lint-imports` pass.
+  - [x] Committed as `feat(persistence): add async UoW and PIT MarketDataRepository [T-013]`.
 
 ### `T-014`: `PostgresAuditLogRepository` & `PostgresOutboxRepository.add` (no `RETURNING`)
 

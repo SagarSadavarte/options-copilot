@@ -118,14 +118,18 @@ def redis_url(redis_container: RedisContainer) -> str:
 
 @pytest.fixture(scope="session")
 def provision_member_logins_fn(postgres_container: PostgresContainer):  # type: ignore[no-untyped-def]
+    cache: dict[str, MemberLogins] = {}
+
     def _call(admin_url: str) -> MemberLogins:
-        return asyncio.run(
-            _provision_member_logins(
-                admin_url,
-                postgres_container.get_container_host_ip(),
-                int(postgres_container.get_exposed_port(5432)),
-                postgres_container.dbname,
+        if admin_url not in cache:
+            cache[admin_url] = asyncio.run(
+                _provision_member_logins(
+                    admin_url,
+                    postgres_container.get_container_host_ip(),
+                    int(postgres_container.get_exposed_port(5432)),
+                    postgres_container.dbname,
+                )
             )
-        )
+        return cache[admin_url]
 
     return _call
