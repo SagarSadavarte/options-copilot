@@ -1,8 +1,8 @@
 ---
 module: M00a-platform-core
 owner: Sagar Sadavarte
-lifecycle_status: In Review # Draft | In Review | Approved | Implementing | Verified | Closed
-last_updated: 2026-12-17
+lifecycle_status: Approved # Draft | In Review | Approved | Implementing | Verified | Closed
+last_updated: 2026-12-18
 ---
 # Module Spec Index: `M00a-platform-core`
 
@@ -12,14 +12,14 @@ First of five sequential platform spec units (`M00a → M00b → M00c → M00d �
 
 ## Specification Artifacts
 
-| Artifact            | Path                                    | Status    | Version | Approved By     | Approved At |
-| ------------------- | --------------------------------------- | --------- | ------- | --------------- | ----------- |
-| Requirements        | [`requirements.md`](./requirements.md)             | In Review | 0.2.3   | —              | —         |
-| Design              | [`design.md`](./design.md)                         | In Review | 0.3.6   | —              | —         |
-| Tasks               | [`tasks.md`](./tasks.md)                           | In Review | 0.1.3   | —              | —         |
-| Verification Report | [`verification-report.md`](./verification-report.md) | In Review | 1.0.0   | —              | —         |
+| Artifact            | Path                                                  | Status    | Version | Approved By | Approved At |
+| ------------------- | ----------------------------------------------------- | --------- | ------- | ----------- | ----------- |
+| Requirements        | [`requirements.md`](./requirements.md)               | Approved  | 0.2.3   | Sagar Sadavarte | 2026-12-18  |
+| Design              | [`design.md`](./design.md)                           | Approved  | 0.3.6   | Sagar Sadavarte | 2026-12-18  |
+| Tasks               | [`tasks.md`](./tasks.md)                             | Approved  | 0.1.3   | Sagar Sadavarte | 2026-12-18  |
+| Verification Report | [`verification-report.md`](./verification-report.md) | In Review | 1.0.0   | —          | —          |
 
-> **Approval History:** Baseline (`0.2.1` / `0.3.4` / `0.1.1`) and `M00a-R` (`0.2.2` / `0.3.5` / `0.1.2`) were **Approved by Sagar Sadavarte on `2026-12-17`** (`92d267d` pushed to `origin/main`). Current `In Review` revisions (`0.2.3` / `0.3.6` / `0.1.3`) are the `M00a-R2` hardening amendments awaiting human approval.
+> **Approval History:** Baseline (`0.2.1` / `0.3.4` / `0.1.1`) and `M00a-R` (`0.2.2` / `0.3.5` / `0.1.2`) were **Approved by Sagar Sadavarte on `2026-12-17`** (`92d267d` pushed to `origin/main`). `M00a-R2` hardening amendments (`0.2.3` / `0.3.6` / `0.1.3`) were **Approved by Sagar Sadavarte on `2026-12-18`**.
 
 ## Related ADRs
 
@@ -41,4 +41,4 @@ First of five sequential platform spec units (`M00a → M00b → M00c → M00d �
 
 - **Branch / PR(s):** `main` (`92d267d` pushed to `origin/main`)
 - **Key Commits:** `534d1c2` (`T-001`–`T-025`), `8e79f4f` (`M00a-R` approved specs), `779c50e` (`[T-026]`), `0cdad62` (`[T-027]`), `92d267d` (`[T-028]`)
-- **Open Defects / Follow-ups:** `M00a-R2` proposed tasks `T-029`–`T-033` (`F1`–`F10`, migration `0006`)
+- **Open Defects / Follow-ups:** `M00a-R2` proposed tasks `T-029`–`T-034` (`F1`–`F10`, migration `0006`)

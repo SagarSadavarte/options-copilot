@@ -1,9 +1,9 @@
 ---
-status: In Review # Draft | In Review | Approved (Human only)
+status: Approved # Draft | In Review | Approved (Human only)
 module: M00a-platform-core
 owner: Sagar Sadavarte
 version: 0.2.3
-approved_by: ""
+approved_by: "Sagar Sadavarte"
 approved_at: ""
 ---
 # Requirements: `M00a-platform-core`
@@ -175,43 +175,66 @@ Before any product capability (`M01–M05`) or downstream platform unit (`M00b�
 - **When** the workflow triggers on a push or pull request touching `backend/` or `contracts/`
 - **Then** it runs `lint-imports`, `ruff` (check + format check), `mypy` (`--strict` on `core/`), and `pytest` (with `testcontainers` on a Docker-enabled runner) and fails the check on any non-zero exit code.
 
-### `AC-017` (links to `REQ-014` — per-event outbox transactions, ordering & timeout guards, `F1/F2/F10`)
+### `AC-017` (links to `REQ-014` — `F1`: per-event failure isolation / no batch-wide rollback)
 
-- **Given** two eligible `PENDING` rows (`E1`, `E2`) with identical `occurred_at_utc` (`E1.event_id < E2.event_id`)
-- **When** `OutboxRelayService.poll_once()` runs with `batch_size >= 2` and a simulated failure/crash happens while marking `E2`
-- **Then** `E1` is claimed first (deterministic `(occurred_at_utc ASC, event_id ASC)` tie-breaker) and **remains `PUBLISHED`** in its own committed transaction, while only `E2` rolls back and remains `PENDING`.
-- **When** `mark_published` / `mark_retry` / `mark_dead_letter` is called on a row not in `PENDING`, **Then** the `UPDATE` affects 0 rows (`AND status = 'PENDING'` guard).
-- **When** `PostgresOutboxRepository` is instantiated directly with `lock_timeout_ms >= idle_in_transaction_session_timeout_ms` or `statement_timeout_ms >= idle_in_transaction_session_timeout_ms`, **Then** it raises `ValueError`.
-- **When** `poll_once()` processes multiple events with an advancing `Clock`, **Then** `published_at_utc` / `next_attempt_at_utc` reflects the `Clock` at each event's publish completion (not a stale start-of-batch timestamp).
+- **Given** two eligible `PENDING` events (`E1`, `E2`) claimed in a single poll cycle (`batch_size >= 2`)
+- **When** `E1` publishes and is marked `PUBLISHED`, and a simulated failure/crash occurs while processing `E2`
+- **Then** `E1` **remains `PUBLISHED`** and only `E2` is retried or reclaimed upon lease expiry (no batch-wide rollback).
 
-### `AC-018` (links to `REQ-014` — fail-closed production publisher, `F8`)
+### `AC-018` (links to `REQ-014` — `F2`: no long-held PostgreSQL row locks during external publishing)
+
+- **Given** an event `E1` claimed by relay worker `W1` using a lease (`status='PROCESSING'`, `lease_token`, `locked_until_utc`)
+- **When** `W1` is actively executing `publisher.publish(E1)` (external I/O)
+- **Then** the claim transaction is already **committed** and **no** PostgreSQL `FOR UPDATE` row lock or DB transaction is held during `publish()`; a concurrent worker `W2` cannot reclaim `E1` while `locked_until_utc > now_utc`, and **can** reclaim `E1` (with a new `lease_token` and the **same `event_id`**) once `locked_until_utc <= now_utc` (crash recovery).
+- **When** `audit_repo.append(OUTBOX_DEAD_LETTER)` fails during dead-letter finalization, **Then** Tx 2 rolls back so `E1` does **not** become `DEAD_LETTER` without an audit row; it remains `PROCESSING` until lease expiry (`30s`, naturally rate-limiting retries to at most 1 per lease window), increments `outbox.dead_letter.audit_failures`, logs sanitized `outbox_dead_letter_audit_failed`, and succeeds atomically once the audit sink/partition is restored.
+- **When** `poll_once()` runs with `batch_size = 50`, `lease_duration_seconds = 30.0`, and `publish_timeout_seconds = 5.0`, **Then** each sequential `claim_pending` sub-batch is bounded by `max_claim_size = max(1, (lease_duration_ms // publish_timeout_ms) - 1)` (`5` events, `25s < 30s`) so leases cannot expire merely while waiting in the local sequential queue.
+
+### `AC-019` (links to `REQ-019` — `F3`: bounded historical partition backfill)
+
+- **Given** `svc_worker_login` invoking `system.ensure_partition_range(start_date, end_date)` (and `PartitionMaintainer.ensure_partition_range`)
+- **When** called with a valid historical or forward range (e.g. `2024-01-15` to `2024-03-10`)
+- **Then** monthly partitions `2024_01`–`2024_03` are created idempotently for both `shared.chain_snapshots` and `system.audit_log` (second call returns `[]`), and historical rows inserted into those dates route into the matching partitions.
+
+### `AC-020` (links to `REQ-010`, `REQ-011`, `REQ-012` — `F4`: lifecycle PIT reconstruction & UTC/cutoff guards)
+
+- **Given** `shared.underlyings` and `shared.option_contracts` updated across multiple `known_at_ts_utc` timestamps
+- **When** `get_underlying_as_of(id, cutoff)` / `get_contract_as_of(id, cutoff)` is called at an earlier `cutoff`, **Then** it reconstructs historical `status` / `effective_end_date` / `predecessor_id` / `is_standard` from `*_lifecycle_history` without look-ahead leakage (returning `None` if `cutoff` precedes initial `known_at_ts_utc`).
+- **When** any `get_*_as_of` method receives a naive `datetime` `cutoff` or `start_date > end_date`, **Then** it raises `ValueError`; when the PostgreSQL session timezone is non-UTC (e.g. `America/New_York`), returned canonical models still carry UTC offset `0`; `effective_end_date < effective_start_date` is rejected with `SQLSTATE 23514`.
+
+### `AC-021` (links to `REQ-010`, `REQ-012` — `F5`: corporate action stable revision identity & cancellation)
+
+- **Given** a `CorporateAction` identified by stable `corporate_action_key`
+- **When** a later revision (`known_at_ts_utc`) postpones its `effective_date` or updates `status` to `cancelled`
+- **Then** `get_corporate_actions_as_of` returns only the latest eligible revision per `(underlying_id, corporate_action_key)` (never duplicating the stale `effective_date`), and invalid `action_type`/`status`, blank `corporate_action_key`, duplicate `(underlying_id, corporate_action_key, known_at_ts_utc)` (`23505`), or non-positive ratios (`23514`) are rejected; `action_id` is never reused as `corporate_action_key`.
+
+### `AC-022` (links to `REQ-018` — `F6`: column-level relay `UPDATE` privileges & state-transition guards)
+
+- **Given** migration `0006` applied and a direct `svc_relay_login` connection
+- **When** `svc_relay_login` attempts to `UPDATE` `payload`, `headers`, `tenant_id`, `event_type`, `aggregate_id`, `occurred_at_utc`, or `event_id` on `system.outbox_events`, **Then** PostgreSQL rejects it with `SQLSTATE 42501`.
+- **When** a stale relay worker attempts `mark_published` / `mark_retry` / `mark_dead_letter` with a mismatched `lease_token` or after `status != 'PROCESSING'`, **Then** the conditional update affects `0` rows (and cannot overwrite the newer owner's state).
+
+### `AC-023` (links to `REQ-018` — `F7`: hardened `shared` default `INSERT` privileges)
+
+- **Given** migration `0006` applied and a brand-new table created in `shared` by `app_schema_owner`
+- **When** `svc_worker_login` attempts `INSERT` into that table without an explicit `GRANT INSERT`, **Then** PostgreSQL rejects it with `SQLSTATE 42501` (while `SELECT` remains granted and all existing 5 PIT tables + reference tables retain explicit `INSERT`).
+
+### `AC-024` (links to `REQ-014` — `F8`: fail-closed production `EventPublisher`)
 
 - **Given** `APP_ENV=prod` and no non-no-op `EventPublisher` supplied to `build_container` (or `relay_main`)
 - **When** container initialization runs
-- **Then** startup fails closed with `ConfigurationError` (preventing `NoopEventPublisher` from silently marking production events `PUBLISHED`).
-- **When** `APP_ENV=dev` or `APP_ENV=staging` with no `EventPublisher`, **Then** `NoopEventPublisher` remains permitted.
+- **Then** startup fails closed with `ConfigurationError` (preventing `NoopEventPublisher` from silently marking production events `PUBLISHED`); `dev` and `staging` continue to permit `NoopEventPublisher`.
 
-### `AC-019` (links to `REQ-019` — bounded historical partition-range helper, `F3`)
+### `AC-025` (links to `REQ-018`, `REQ-019` — `F9`: `SECURITY DEFINER` input validation)
 
-- **Given** `svc_worker_login` calling `system.ensure_partition_range(start_date, end_date)` (and `PartitionMaintainer.ensure_partition_range`)
-- **When** called with a valid historical or forward range (e.g. `2024-01-15` to `2024-03-10`)
-- **Then** monthly partitions for `2024_01`, `2024_02`, and `2024_03` are created idempotently for both `shared.chain_snapshots` and `system.audit_log` (second call returns `[]`).
-- **When** called with `NULL`, `start_date > end_date`, out-of-range dates (`< 1990-01-01` or `> 2100-12-31`), or a span exceeding `36` months, **Then** PostgreSQL rejects the call with `SQLSTATE 22023`.
+- **Given** `svc_worker_login` calling `system.ensure_monthly_partitions` or `system.ensure_partition_range`
+- **When** called with `NULL`, `months_ahead < 0`, `months_ahead > 36`, `start_date > end_date`, span `> 36` months, or dates outside `1990-01-01..2100-12-31`
+- **Then** PostgreSQL rejects the call with `SQLSTATE 22023` (`invalid_parameter_value`).
 
-### `AC-020` (links to `REQ-010`, `REQ-011`, `REQ-012` — lifecycle PIT, cutoff/UTC & corporate action identity, `F4/F5`)
+### `AC-026` (links to `REQ-014` — `F10`: timeout ownership & deterministic event ordering)
 
-- **Given** `shared.underlyings` and `shared.option_contracts` updated across multiple `known_at_ts_utc` timestamps
-- **When** `get_underlying_as_of(id, cutoff)` / `get_contract_as_of(id, cutoff)` is called at an earlier `cutoff`, **Then** it reconstructs the historical `status` / `effective_end_date` / `predecessor_id` / `is_standard` from `*_lifecycle_history` without look-ahead bias (and returns `None` if `cutoff` precedes initial `known_at_ts_utc`).
-- **When** any `get_*_as_of` method is called with a naive `datetime` `cutoff` or `start_date > end_date`, **Then** it raises `ValueError`; when the PostgreSQL session timezone is non-UTC (e.g. `America/New_York`), returned canonical models still have UTC offset `0`.
-- **When** a `CorporateAction` with a stable `corporate_action_key` has its `effective_date` postponed or `status` updated to `cancelled` in a later revision (`known_at_ts_utc`), **Then** `get_corporate_actions_as_of` returns only the latest eligible revision (never duplicating the stale `effective_date`).
-- **When** an underlying insert/update sets `effective_end_date < effective_start_date` or a corporate action sets invalid `action_type`/`status` or non-positive ratio, **Then** PostgreSQL rejects it with `SQLSTATE 23514`.
-
-### `AC-021` (links to `REQ-018`, `REQ-019` — column-level relay grants, default privileges & `SECURITY DEFINER` bounds, `F6/F7/F9`)
-
-- **Given** migration `0006` applied and direct `svc_relay_login` / `svc_worker_login` connections
-- **When** `svc_relay_login` attempts `UPDATE system.outbox_events SET payload = ...` (or `headers`, `tenant_id`, `event_type`, `aggregate_id`, `occurred_at_utc`, `event_id`), **Then** PostgreSQL rejects it with `SQLSTATE 42501`; updating `status`, `attempts`, `next_attempt_at_utc`, `published_at_utc`, `last_error` succeeds.
-- **When** a brand-new table is created in `shared` by `app_schema_owner`, **Then** `svc_worker_login` has `SELECT` but **not** `INSERT` by default (`42501` until explicitly granted).
-- **When** `svc_worker_login` calls `system.ensure_monthly_partitions` with `NULL`, `months_ahead < 0`, `months_ahead > 36`, or `ref_date` outside `1990-01-01..2100-12-31`, **Then** PostgreSQL rejects it with `SQLSTATE 22023`.
+- **Given** two eligible `PENDING` events with identical `occurred_at_utc` (`E1.event_id < E2.event_id`)
+- **When** `claim_pending` runs, **Then** `E1` is claimed before `E2` (`ORDER BY occurred_at_utc ASC, event_id ASC`).
+- **When** `PostgresOutboxRepository` is instantiated directly with `lock_timeout_ms >= idle_ms` or `statement_timeout_ms >= idle_ms` (or `lease_duration_ms <= publish_timeout_ms`), **Then** it raises `ValueError`; timestamps (`published_at_utc`, `next_attempt_at_utc`) are sampled per event after `publish()`.
 
 ## 7. Non-Functional Requirements (NFRs)
 
@@ -269,10 +292,10 @@ Before any product capability (`M01–M05`) or downstream platform unit (`M00b�
 
 ## Change Log
 
-| Version | Date       | Author                                      | Summary                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| ------- | ---------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0.1.0   | 2026-12-17 | Antigravity (draft for Sagar Sadavarte)     | Initial EARS-style requirements draft for `M00a-platform-core`                                                                                                                                                                                                                                                                                                                                                                                                       |
-| 0.2.0   | 2026-12-17 | Antigravity (draft for Sagar Sadavarte)     | Client-generated UUIDs / no `RETURNING`, 3-month-ahead partition maintenance (`REQ-019`/`AC-015`), all 5 PIT tables append-only + lifecycle-only updates on underlyings/contracts, outbox crash-recovery & idempotency, `PTTL`/injected `Clock` in `AC-013`, `/api/v1/markets/{code}` identical `404`, `/health/ready` `503` on `<2` future partitions or 0 live markets in `prod`, resolved `Q-001`–`Q-004`                              |
-| 0.2.1   | 2026-12-17 | Antigravity (amendment for Sagar Sadavarte) | Aligned `REQ-008`/`AC-003`/`AC-007` (`get_latest_chain()` + `get_dividends()`, all historical methods take `cutoff`) and `REQ-017`/`AC-006` (`{"markets": [...]}` envelope) with `design.md` v0.3.0; added minimal backend CI workflow (`REQ-020`/`AC-016`, updating `NG-04`; full CI stays in `M00e`); **Approved by Sagar Sadavarte on 2026-12-17**                                                                                |
-| 0.2.2   | 2026-12-17 | Antigravity (M00a-R amendment)              | Formal review amendment (`M00a-R`): clarified `REQ-007` risk-free curve as immutable ordered `Sequence[RiskFreeRatePoint]` and aligned `market_code` regex to `^[a-z]{2,4}$` (`D-03`, `B-04`); documented `422` safe `ErrorResponse` for malformed market codes in `REQ-006` (`V-02`); added explicit in-memory OTel span/metric emission evidence to `AC-014` (`V-01`); updated stale governance note (`D-02`); **Approved by Sagar Sadavarte on 2026-12-17** |
-| 0.2.3   | 2026-12-17 | Antigravity (M00a-R2 amendment)             | Independent review hardening (`M00a-R2`): added `AC-017`–`AC-021` covering per-event outbox transactions, ordering/timeout guards (`F1/F2/F10`), fail-closed `prod` publisher (`F8`), bounded `ensure_partition_range` (`F3`), lifecycle PIT reconstruction & cutoff/UTC normalization (`F4`), drift-free `corporate_action_key` + `status` (`F5`), column-level relay `UPDATE` grants (`F6`), `shared` default-privilege hardening (`F7`), and `SECURITY DEFINER` input bounds (`F9`); set `status: In Review` |
+| Version | Date       | Author                                      | Summary                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ------- | ---------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.1.0   | 2026-12-17 | Antigravity (draft for Sagar Sadavarte)     | Initial EARS-style requirements draft for `M00a-platform-core`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| 0.2.0   | 2026-12-17 | Antigravity (draft for Sagar Sadavarte)     | Client-generated UUIDs / no `RETURNING`, 3-month-ahead partition maintenance (`REQ-019`/`AC-015`), all 5 PIT tables append-only + lifecycle-only updates on underlyings/contracts, outbox crash-recovery & idempotency, `PTTL`/injected `Clock` in `AC-013`, `/api/v1/markets/{code}` identical `404`, `/health/ready` `503` on `<2` future partitions or 0 live markets in `prod`, resolved `Q-001`–`Q-004`                                                                                                                                                                                                   |
+| 0.2.1   | 2026-12-17 | Antigravity (amendment for Sagar Sadavarte) | Aligned `REQ-008`/`AC-003`/`AC-007` (`get_latest_chain()` + `get_dividends()`, all historical methods take `cutoff`) and `REQ-017`/`AC-006` (`{"markets": [...]}` envelope) with `design.md` v0.3.0; added minimal backend CI workflow (`REQ-020`/`AC-016`, updating `NG-04`; full CI stays in `M00e`); **Approved by Sagar Sadavarte on 2026-12-17**                                                                                                                                                                                                                                                     |
+| 0.2.2   | 2026-12-17 | Antigravity (M00a-R amendment)              | Formal review amendment (`M00a-R`): clarified `REQ-007` risk-free curve as immutable ordered `Sequence[RiskFreeRatePoint]` and aligned `market_code` regex to `^[a-z]{2,4}$` (`D-03`, `B-04`); documented `422` safe `ErrorResponse` for malformed market codes in `REQ-006` (`V-02`); added explicit in-memory OTel span/metric emission evidence to `AC-014` (`V-01`); updated stale governance note (`D-02`); **Approved by Sagar Sadavarte on 2026-12-17**                                                                                                                                            |
+| 0.2.3   | 2026-12-17 | Antigravity (M00a-R2 amendment)             | Independent review hardening (`M00a-R2`): added dedicated `AC-017`–`AC-026` (one per finding `F1`–`F10`) covering lease-based outbox processing & per-event isolation (`F1/F2`), bounded historical backfill (`F3`), lifecycle PIT reconstruction & UTC/cutoff guards (`F4`), drift-free `corporate_action_key` + `status` (`F5`), column-level relay `UPDATE` grants & lease fencing (`F6`), `shared` default-privilege hardening (`F7`), fail-closed `prod` publisher (`F8`), `SECURITY DEFINER` bounds (`F9`), and timeout ownership/deterministic ordering (`F10`); set `status: In Review` |

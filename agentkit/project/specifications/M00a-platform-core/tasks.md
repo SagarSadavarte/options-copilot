@@ -1,11 +1,11 @@
 ---
-status: In Review # Draft | In Review | Approved (Human only)
+status: Approved # Draft | In Review | Approved (Human only)
 module: M00a-platform-core
 owner: Sagar Sadavarte
 version: 0.1.3
 requirements_version: 0.2.3
 design_version: 0.3.6
-approved_by: ""
+approved_by: "Sagar Sadavarte"
 approved_at: ""
 ---
 # Tasks: `M00a-platform-core`
@@ -47,14 +47,15 @@ approved_at: ""
 | `T-023`  | [x]    | Bootstrap composition root (`settings`, `container`, entrypoints)                   | `REQ-004`, `REQ-005`, `REQ-014`, `REQ-017`, `REQ-019`, `AC-004`, `AC-005`, `AC-011` | `T-006`, `T-007`, `T-016`, `T-017`, `T-018`, `T-019`, `T-022` | `[T-023]`  |
 | `T-024`  | [x]    | Integration & contract tests: markets API, health API & OpenAPI v1                      | `REQ-006`, `REQ-017`, `REQ-019`, `AC-006`, `AC-014`                                       | `T-023`                                                                   | `[T-024]`  |
 | `T-025`  | [x]    | Full synthetic market `xx` fitness test (contract #10) & quality gate                 | `REQ-002`, `REQ-003`, `AC-003`                                                                | `T-007b`, `T-023`, `T-024`                                            | `[T-025]`  |
-| `T-026`  | [x]    | M00a-R: Millisecond timeouts, `market_code` `^[a-z]{2,4}$` & OpenAPI `422` DTO    | `REQ-006`, `REQ-007`, `AC-006`, `AC-011`, `AC-014` (`B-01`, `B-04`, `V-02`)         | `T-025`                                                                   | `[T-026]`    |
-| `T-027`  | [x]    | M00a-R: OTel runtime wiring, `sync_engine`, metrics hooks & readiness/cleanup         | `REQ-017`, `AC-014` (`V-01`, `B-02`, `B-03`, `OP-01`)                                   | `T-026`                                                                   | `[T-027]`    |
-| `T-028`  | [x]    | M00a-R: Full regression, `verification-report.md` & `INDEX.md` sync                 | `AC-001`–`AC-016` (`D-01`, `D-02`)                                                         | `T-027`                                                                   | `[T-028]`    |
-| `T-029`  | [ ]    | M00a-R2: Migration `0006` (grants, `SECURITY DEFINER`, `F3`–`F7`, `F9`)            | `AC-019`, `AC-020`, `AC-021` (`F3`, `F4`, `F5`, `F6`, `F7`, `F9`)                           | `T-028`                                                                   |              |
-| `T-030`  | [ ]    | M00a-R2: Per-event outbox tx, ordering tie-breaker & timeout guards (`F1/F2/F10`)   | `AC-017` (`F1`, `F2`, `F10`)                                                                | `T-029`                                                                   |              |
-| `T-031`  | [ ]    | M00a-R2: Fail-closed production `EventPublisher` guard (`F8`)                       | `AC-018` (`F8`)                                                                             | `T-030`                                                                   |              |
-| `T-032`  | [ ]    | M00a-R2: Partition range, lifecycle PIT, cutoff/UTC & `CorporateAction` (`F3`–`F5`) | `AC-019`, `AC-020` (`F3`, `F4`, `F5`)                                                       | `T-029`                                                                   |              |
-| `T-033`  | [ ]    | M00a-R2: Full regression, `verification-report.md` & `INDEX.md` sync                | `AC-001`–`AC-021`                                                                           | `T-031`, `T-032`                                                          |              |
+| `T-026`  | [x]    | M00a-R: Millisecond timeouts, `market_code` `^[a-z]{2,4}$` & OpenAPI `422` DTO    | `REQ-006`, `REQ-007`, `AC-006`, `AC-011`, `AC-014` (`B-01`, `B-04`, `V-02`)         | `T-025`                                                                   | `[T-026]`  |
+| `T-027`  | [x]    | M00a-R: OTel runtime wiring, `sync_engine`, metrics hooks & readiness/cleanup         | `REQ-017`, `AC-014` (`V-01`, `B-02`, `B-03`, `OP-01`)                                   | `T-026`                                                                   | `[T-027]`  |
+| `T-028`  | [x]    | M00a-R: Full regression, `verification-report.md` & `INDEX.md` sync                 | `AC-001`–`AC-016` (`D-01`, `D-02`)                                                         | `T-027`                                                                   | `[T-028]`  |
+| `T-029`  | [ ]    | M00a-R2: Outbox reliability (lease-based claim, `F1/F2/F8/F10` & `0006` lease DDL)  | `AC-017`, `AC-018`, `AC-024`, `AC-026` (`F1`, `F2`, `F8`, `F10`)                    | `T-028`                                                                   |              |
+| `T-030`  | [ ]    | M00a-R2: Historical partitions (`ensure_partition_range` & backfill tests, `F3`)    | `AC-019` (`F3`)                                                                                 | `T-029`                                                                   |              |
+| `T-031`  | [ ]    | M00a-R2: Lifecycle PIT reconstruction & UTC/cutoff validation (`F4`)                  | `AC-020` (`F4`)                                                                                 | `T-029`                                                                   |              |
+| `T-032`  | [ ]    | M00a-R2: Corporate action revisions (stable key & cancellation, `F5`)                 | `AC-021` (`F5`)                                                                                 | `T-031`                                                                   |              |
+| `T-033`  | [ ]    | M00a-R2: Database security (grants, default privs & `SECURITY DEFINER`, `F6/F7/F9`) | `AC-022`, `AC-023`, `AC-025` (`F6`, `F7`, `F9`)                                         | `T-029`                                                                   |              |
+| `T-034`  | [ ]    | M00a-R2: Final verification (`verification-report.md` & `INDEX.md` sync)            | `AC-001`–`AC-026`                                                                              | `T-030`, `T-032`, `T-033`                                             |              |
 
 ---
 
@@ -718,9 +719,9 @@ approved_at: ""
   - Add canonical model tests accepting `us`, `abc`, `abcd` and rejecting `a`, `abcde`, `US`.
   - Add API & OpenAPI contract tests verifying malformed `code` returns HTTP `422` with `ErrorResponse` matching `contracts/openapi-v1.yaml`, while `ca`/`us`/`zz` retain byte-identical `404`.
 - **Definition of Done:**
-  - [x] Failing tests written first and verified red.
-  - [x] All unit, integration (PostgreSQL 16), contract, `ruff`, `mypy --strict`, and `lint-imports` checks pass.
-  - [x] Committed as `fix(core,persistence,api): use ms timeouts, align market_code regex and 422 DTO [T-026]`.
+  - [X] Failing tests written first and verified red.
+  - [X] All unit, integration (PostgreSQL 16), contract, `ruff`, `mypy --strict`, and `lint-imports` checks pass.
+  - [X] Committed as `fix(core,persistence,api): use ms timeouts, align market_code regex and 422 DTO [T-026]`.
 
 ### `T-027`: M00a-R — OTel runtime wiring, `sync_engine`, metrics hooks & readiness/cleanup
 
@@ -738,9 +739,9 @@ approved_at: ""
   - Verify `ReadinessCheckUseCase` `on_check_error` receives DB/Redis/partition exceptions, bootstrap logs sanitized `dependency` + `error_type` + redacted message, and HTTP `503` remains booleans-only.
   - Verify fault-injected `Container.shutdown()` still closes remaining resources after one cleanup failure.
 - **Definition of Done:**
-  - [x] Failing tests written first and verified red.
-  - [x] All unit, integration, `ruff`, `mypy --strict`, and `lint-imports` (10/10 kept) checks pass.
-  - [x] Committed as `fix(bootstrap,observability): wire OTel runtime telemetry, readiness hook, and safe shutdown [T-027]`.
+  - [X] Failing tests written first and verified red.
+  - [X] All unit, integration, `ruff`, `mypy --strict`, and `lint-imports` (10/10 kept) checks pass.
+  - [X] Committed as `fix(bootstrap,observability): wire OTel runtime telemetry, readiness hook, and safe shutdown [T-027]`.
 
 ### `T-028`: M00a-R — Full regression, `verification-report.md` & `INDEX.md` sync
 
@@ -751,81 +752,95 @@ approved_at: ""
   - `agentkit/project/specifications/M00a-platform-core/verification-report.md` (`status: In Review`)
   - `agentkit/project/specifications/M00a-platform-core/INDEX.md` (sync versions, statuses, commits, deferred items)
 - **Definition of Done:**
-  - [x] Full clean `pytest --cov=options_copilot --cov-branch` passes (line `>= 80%`, branch `>= 70%`, `core/` `>= 90%`).
-  - [x] `ruff check`, `ruff format --check`, `lint-imports`, `mypy --strict src/options_copilot/core`, `validate_markets.py`, and `validate.ps1` pass.
-  - [x] `verification-report.md` written with `status: In Review` and deferred items recorded with owner/milestone.
-  - [x] Committed as `docs(M00a): add verification report and sync spec index [T-028]`.
+  - [X] Full clean `pytest --cov=options_copilot --cov-branch` passes (line `>= 80%`, branch `>= 70%`, `core/` `>= 90%`).
+  - [X] `ruff check`, `ruff format --check`, `lint-imports`, `mypy --strict src/options_copilot/core`, `validate_markets.py`, and `validate.ps1` pass.
+  - [X] `verification-report.md` written with `status: In Review` and deferred items recorded with owner/milestone.
+  - [X] Committed as `docs(M00a): add verification report and sync spec index [T-028]`.
 
-### `T-029`: M00a-R2 — Additive migration `0006_r2_integrity_and_hardening` (`F3`–`F7`, `F9`)
+### `T-029`: M00a-R2 — Outbox reliability (`F1`, `F2`, `F8`, `F10`)
 
 - **Status:** `[ ]`
-- **Links:** `AC-019`, `AC-020`, `AC-021` (`F3`, `F4`, `F5`, `F6`, `F7`, `F9`)
+- **Links:** `AC-017`, `AC-018`, `AC-024`, `AC-026` (`F1`, `F2`, `F8`, `F10`)
 - **Depends On:** `T-028`
 - **Scope (Files / Components):**
-  - `backend/migrations/versions/0006_r2_integrity_and_hardening.py` (new migration only; `0001`–`0005` untouched)
-  - `backend/tests/integration/test_member_login_grants.py` (verify `svc_relay_login` cannot `UPDATE` `payload`/`headers`/etc. on `system.outbox_events`; verify `shared` default privileges no longer grant `INSERT` to `app_worker`)
-  - `backend/tests/integration/test_partition_maintenance.py` (verify `ensure_monthly_partitions` & `ensure_partition_range` reject `NULL`, negative, `> 36` months, `start > end`, out-of-range dates with `22023`)
-  - `backend/tests/integration/test_pit_immutability_and_lifecycle.py` (verify `effective_end_date >= effective_start_date` and `corporate_actions` checks/unique key)
+  - `backend/migrations/versions/0006_r2_integrity_and_hardening.py` (additive migration covering all `M00a-R2` DDL per `design.md` §10.3; `0001`–`0005` untouched)
+  - `backend/src/options_copilot/core/canonical/enums.py` (`OutboxStatus.PROCESSING`), `core/ports/persistence.py` (lease-fenced `OutboxRepository` signatures)
+  - `backend/src/options_copilot/adapters/persistence/{tables.py,outbox_repo.py}` (lease-based claim committing before publish, `ORDER BY occurred_at_utc ASC, event_id ASC`, conditional `lease_token` finalize updates returning `bool`, constructor `lock_ms < idle_ms` / `statement_ms < idle_ms` validation)
+  - `backend/src/options_copilot/application/outbox_relay.py` (two-phase lease claim in bounded sequential sub-batches `max_claim_size = max(1, (lease_ms // publish_ms) - 1)` so queued events cannot starve leases → publish outside tx → per-event fenced finalize UoW; per-event `clock.now_utc()`; `publish_timeout_ms < lease_duration_ms` validation; emit `dead_letter_audit_failure` metric/callback on audit insert rollback)
+  - `backend/src/options_copilot/bootstrap/{settings.py,container.py}` (`lease_duration_seconds=30.0`, fail-closed `ConfigurationError` for `NoopEventPublisher` in `APP_ENV=prod`)
+  - `backend/tests/integration/test_outbox_relay.py`, `tests/unit/test_outbox_relay_backoff.py`, `tests/unit/test_settings_validation.py`, `tests/integration/test_markets_api.py`, `tests/integration/test_health_api.py`, `tests/integration/test_migrations.py` (0006 upgrade backfill, downgrade active-lease abort, and downgrade corporate-action history-loss abort)
 - **Definition of Done:**
-  - [ ] Failing tests written first and verified red.
-  - [ ] `0006` upgrades and downgrades cleanly as `app_schema_owner`; `0001`–`0005` unchanged.
-  - [ ] PostgreSQL 16 integration tests, `ruff`, and `lint-imports` pass.
-  - [ ] Committed as `feat(migrations): add 0006 R2 integrity, grants, and partition bounds [T-029]`.
+  - [ ] Failing tests written first covering `AC-017`, `AC-018`, `AC-024`, `AC-026` (per-event isolation, no lock held during publish, expired lease reclaim, stale worker fencing, equal-timestamp tie-breaker, repo timeout validation, fail-closed `prod` publisher).
+  - [ ] Unit, PostgreSQL 16 integration, `ruff`, `mypy --strict`, and `lint-imports` pass (zero `time.sleep`).
+  - [ ] Committed as `fix(outbox): implement lease-based relay, fail-closed prod publisher, and ordering [T-029]`.
 
-### `T-030`: M00a-R2 — Per-event outbox transactions, ordering & timeout guards (`F1/F2/F10`)
+### `T-030`: M00a-R2 — Historical partitions (`F3`)
 
 - **Status:** `[ ]`
-- **Links:** `AC-017` (`F1`, `F2`, `F10`)
+- **Links:** `AC-019` (`F3`)
 - **Depends On:** `T-029`
 - **Scope (Files / Components):**
-  - `backend/src/options_copilot/application/outbox_relay.py` (per-event short UoW loop up to `batch_size`; sample `clock.now_utc()` after each `publish()`)
-  - `backend/src/options_copilot/adapters/persistence/outbox_repo.py` (`ORDER BY occurred_at_utc ASC, event_id ASC`; `AND status = 'PENDING'` on `mark_*`; validate `0 < lock_timeout_ms < idle_ms` and `0 < statement_timeout_ms < idle_ms`)
-  - `backend/tests/integration/test_outbox_relay.py`, `backend/tests/unit/test_outbox_relay_backoff.py`
+  - `backend/src/options_copilot/core/ports/persistence.py` (`PartitionMaintainer.ensure_partition_range`)
+  - `backend/src/options_copilot/adapters/persistence/partition_repo.py` (`PostgresPartitionMaintainer.ensure_partition_range`)
+  - `backend/tests/integration/test_partition_maintenance.py` (historical range backfill, idempotency, row routing, `svc_api_login` denied)
 - **Definition of Done:**
-  - [ ] Failing tests written first (event 2 crash preserves event 1 `PUBLISHED`; equal-timestamp tie-breaker; `PENDING` guard; repo timeout validation; advancing-clock timestamp).
-  - [ ] Unit, PostgreSQL 16 integration, `ruff`, and `lint-imports` pass (zero `time.sleep`).
-  - [ ] Committed as `fix(outbox): use per-event transactions, tie-breaker ordering, and timeout guards [T-030]`.
+  - [ ] Failing tests written first covering `AC-019`.
+  - [ ] PostgreSQL 16 integration tests, `ruff`, `mypy --strict`, and `lint-imports` pass.
+  - [ ] Committed as `feat(persistence): add bounded historical partition range helper [T-030]`.
 
-### `T-031`: M00a-R2 — Fail-closed production `EventPublisher` guard (`F8`)
+### `T-031`: M00a-R2 — Lifecycle PIT reconstruction (`F4`)
 
 - **Status:** `[ ]`
-- **Links:** `AC-018` (`F8`)
-- **Depends On:** `T-030`
-- **Scope (Files / Components):**
-  - `backend/src/options_copilot/bootstrap/container.py` (raise `ConfigurationError` when `app_env is AppEnv.PROD` and `event_publisher` is `None` or `NoopEventPublisher`)
-  - `backend/tests/unit/test_settings_validation.py` (and `test_markets_api.py` / `test_health_api.py` passing explicit fake/stub publisher where `APP_ENV=prod` is tested)
-- **Definition of Done:**
-  - [ ] Failing tests written first verifying `prod` rejects `None` / `NoopEventPublisher` with `ConfigurationError` while `dev`/`staging` allow it.
-  - [ ] Unit, integration, `ruff`, and `lint-imports` pass.
-  - [ ] Committed as `fix(bootstrap): forbid NoopEventPublisher in production [T-031]`.
-
-### `T-032`: M00a-R2 — Partition range, lifecycle PIT, cutoff/UTC & `CorporateAction` (`F3`–`F5`)
-
-- **Status:** `[ ]`
-- **Links:** `AC-019`, `AC-020` (`F3`, `F4`, `F5`)
+- **Links:** `AC-020` (`F4`)
 - **Depends On:** `T-029`
+- **Scope (Files / Components):**
+  - `backend/src/options_copilot/core/ports/persistence.py` (`get_underlying_as_of`, `get_contract_as_of`)
+  - `backend/src/options_copilot/adapters/persistence/market_data_repo.py` (history-based `as_of` reconstruction, naive `cutoff` and `start_date > end_date` validation, `.astimezone(UTC)` on all read `TIMESTAMPTZ` columns)
+  - `backend/tests/integration/test_pit_immutability_and_lifecycle.py` (all 5 reconstruction cases: before initial `known_at`, before first update, between updates, after latest update, multiple revisions; `predecessor_id` & `is_standard`; non-UTC session timezone; naive `cutoff`; `effective_end_date < effective_start_date` `23514`)
+- **Definition of Done:**
+  - [ ] Failing tests written first covering `AC-020`.
+  - [ ] PostgreSQL 16 integration tests, `ruff`, `mypy --strict`, and `lint-imports` pass.
+  - [ ] Committed as `feat(persistence): add lifecycle PIT reconstruction and UTC/cutoff guards [T-031]`.
+
+### `T-032`: M00a-R2 — Corporate action revisions (`F5`)
+
+- **Status:** `[ ]`
+- **Links:** `AC-021` (`F5`)
+- **Depends On:** `T-031`
 - **Scope (Files / Components):**
   - `backend/src/options_copilot/core/canonical/{enums.py,models.py}` (`CorporateActionStatus` enum; `corporate_action_key` and `status` on `CorporateAction`)
-  - `backend/src/options_copilot/core/ports/persistence.py` (`ensure_partition_range` on `PartitionMaintainer`; `get_underlying_as_of` and `get_contract_as_of` on `MarketDataRepository`)
-  - `backend/src/options_copilot/adapters/persistence/{tables.py,partition_repo.py,market_data_repo.py}` (`ensure_partition_range`, lifecycle `as_of` reconstruction from `*_lifecycle_history`, `cutoff` tz-awareness + `start_date <= end_date` checks, `.astimezone(UTC)` on all read `TIMESTAMPTZ` values, drift-free `corporate_action_key` `DISTINCT ON`)
-  - `backend/src/options_copilot/adapters/markets/us/fixtures.py` & affected unit/integration tests
+  - `backend/src/options_copilot/adapters/persistence/{tables.py,market_data_repo.py}` (persist & `DISTINCT ON (underlying_id, corporate_action_key)` before `effective_date` window filter)
+  - `backend/src/options_copilot/adapters/markets/us/fixtures.py` & affected unit/integration tests (`test_canonical_models.py`, `test_chain_snapshots_pit.py`, `test_pit_immutability_and_lifecycle.py`)
 - **Definition of Done:**
-  - [ ] Failing tests written first (range backfill, lifecycle `as_of` reconstruction, non-UTC session TZ, naive `cutoff`, moved `effective_date` corporate action & cancellation).
-  - [ ] Unit, PostgreSQL 16 integration, `ruff`, `mypy --strict src/options_copilot/core`, and `lint-imports` pass.
-  - [ ] Committed as `feat(persistence,core): add partition range, lifecycle PIT, UTC guards, and CA key [T-032]`.
+  - [ ] Failing tests written first covering `AC-021` (moved `effective_date`, cancellation, invalid `action_type`/`status`/ratio `23514`).
+  - [ ] Unit, PostgreSQL 16 integration, `ruff`, `mypy --strict`, and `lint-imports` pass.
+  - [ ] Committed as `feat(core,persistence): add drift-free corporate_action_key and status [T-032]`.
 
-### `T-033`: M00a-R2 — Full regression, `verification-report.md` & `INDEX.md` sync
+### `T-033`: M00a-R2 — Database security (`F6`, `F7`, `F9`)
 
 - **Status:** `[ ]`
-- **Links:** `AC-001`–`AC-021`
-- **Depends On:** `T-031`, `T-032`
+- **Links:** `AC-022`, `AC-023`, `AC-025` (`F6`, `F7`, `F9`)
+- **Depends On:** `T-029`
 - **Scope (Files / Components):**
-  - `agentkit/project/specifications/M00a-platform-core/verification-report.md` (`status: In Review`, updated with `AC-017`–`AC-021` and fresh post-R2 coverage)
+  - `backend/tests/integration/test_member_login_grants.py` (negative `svc_relay_login` `UPDATE` tests on `payload`/`headers`/etc. returning `42501`; `shared` default-privilege revoke test; `0006` upgrade/downgrade test)
+  - `backend/tests/integration/test_partition_maintenance.py` (negative `SECURITY DEFINER` input validation tests returning `22023` for `NULL`, negative, `> 36`, `start > end`, out-of-range dates)
+- **Definition of Done:**
+  - [ ] All negative privilege and `SECURITY DEFINER` boundary tests pass against PostgreSQL 16.
+  - [ ] `ruff` and `lint-imports` pass.
+  - [ ] Committed as `test(security): verify R2 column-level relay grants and SECURITY DEFINER bounds [T-033]`.
+
+### `T-034`: M00a-R2 — Final verification
+
+- **Status:** `[ ]`
+- **Links:** `AC-001`–`AC-026`
+- **Depends On:** `T-030`, `T-032`, `T-033`
+- **Scope (Files / Components):**
+  - `agentkit/project/specifications/M00a-platform-core/verification-report.md` (`status: In Review`, updated with `AC-017`–`AC-026` and fresh post-R2 coverage)
   - `agentkit/project/specifications/M00a-platform-core/INDEX.md` (sync versions, commits, statuses)
 - **Definition of Done:**
   - [ ] Full clean `pytest --cov=options_copilot --cov-branch` passes (line `>= 80%`, branch `>= 70%`, `core/` `>= 90%`).
   - [ ] `ruff`, `lint-imports`, `mypy --strict`, `validate_markets.py`, and `validate.ps1` pass.
-  - [ ] Committed as `docs(M00a): update verification report for M00a-R2 [T-033]`.
+  - [ ] Committed as `docs(M00a): update verification report for M00a-R2 [T-034]`.
 
 ---
 
@@ -884,5 +899,5 @@ approved_at: ""
 | ------- | ---------- | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 0.1.0   | 2026-12-17 | Antigravity (draft for Sagar Sadavarte) | Initial TDD task breakdown (`T-001`–`T-025`) from approved `requirements.md` v0.2.0 and `design.md` v0.3.0; kept `status: Draft` per explicit user request                                                                                                                                                                                                                               |
 | 0.1.1   | 2026-12-17 | Antigravity (draft for Sagar Sadavarte) | Pointed to `requirements.md` v0.2.1 and removed Spec Alignment Notes 1–2; added `.github/workflows/backend-ci.yml` to `T-001` (`REQ-020`/`AC-016`); added `T-007b` (basic synthetic market `xx` test, extended in `T-025`); required `T-008` `env.py` to fail if revision `>= 0001` and `app_schema_owner` is missing; **Approved by Sagar Sadavarte on 2026-12-17** |
-| 0.1.2   | 2026-12-17 | Antigravity (M00a-R amendment)          | Formal review amendment (`M00a-R`): pointed to `requirements.md` `0.2.2` and `design.md` `0.3.5`; added `T-026`, `T-027`, and `T-028` covering `B-01`, `B-02`, `B-03`, `B-04`, `V-01`, `V-02`, `V-03`, `D-01/D-02/D-03`, and `OP-01`; **Approved by Sagar Sadavarte on 2026-12-17** |
-| 0.1.3   | 2026-12-17 | Antigravity (M00a-R2 amendment)         | Independent review hardening (`M00a-R2`): pointed to `requirements.md` `0.2.3` and `design.md` `0.3.6`; added `T-029`–`T-033` covering `F1`–`F10` and migration `0006`; set `status: In Review` |
+| 0.1.2   | 2026-12-17 | Antigravity (M00a-R amendment)          | Formal review amendment (`M00a-R`): pointed to `requirements.md` `0.2.2` and `design.md` `0.3.5`; added `T-026`, `T-027`, and `T-028` covering `B-01`, `B-02`, `B-03`, `B-04`, `V-01`, `V-02`, `V-03`, `D-01/D-02/D-03`, and `OP-01`; **Approved by Sagar Sadavarte on 2026-12-17**                                                                         |
+| 0.1.3   | 2026-12-17 | Antigravity (M00a-R2 amendment)         | Independent review hardening (`M00a-R2`): pointed to `requirements.md` `0.2.3` and `design.md` `0.3.6`; added `T-029`–`T-034` covering `F1`–`F10` (lease-based outbox, historical partitions, lifecycle PIT, corporate actions, DB security, final verification) and migration `0006`; set `status: In Review`                                                              |
