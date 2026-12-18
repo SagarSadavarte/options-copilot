@@ -37,7 +37,7 @@ approved_at: "2026-12-17"
 | `T-013`  | [x]    | Async SQLAlchemy engine, UoW & `PostgresMarketDataRepository` (`DISTINCT ON`)       | `REQ-010`, `REQ-011`, `AC-008`                                                                | `T-004`, `T-010`                                                        | `[T-013]` |
 | `T-014`  | [x]    | `PostgresAuditLogRepository` & `PostgresOutboxRepository.add` (no `RETURNING`)    | `REQ-013`, `REQ-015`, `REQ-018`, `AC-010`, `AC-012`                                       | `T-013`                                                                   | `[T-014]` |
 | `T-015`  | [x]    | Outbox relay claim/mark (`SKIP LOCKED`, `SET LOCAL`) & `DedupeRepository`         | `REQ-014`, `AC-011`                                                                             | `T-014`                                                                   | `[T-015]` |
-| `T-016`  | [ ]    | `OutboxRelayService` (backoff, timeout, DLQ + audit, crash recovery)                  | `REQ-014`, `AC-011`                                                                             | `T-015`                                                                   |        |
+| `T-016`  | [x]    | `OutboxRelayService` (backoff, timeout, DLQ + audit, crash recovery)                  | `REQ-014`, `AC-011`                                                                             | `T-015`                                                                   | `[T-016]` |
 | `T-017`  | [ ]    | `PostgresPartitionMaintainer` & `PartitionMaintenanceUseCase`                       | `REQ-019`, `AC-015`                                                                             | `T-013`                                                                   |        |
 | `T-018`  | [ ]    | `RedisCache` & `RedisRateLimiter` (`PTTL` + injected `Clock`)                   | `REQ-016`, `AC-013`                                                                             | `T-004`, `T-008`                                                        |        |
 | `T-019`  | [ ]    | OpenTelemetry setup & structured JSON logging with redaction                            | `REQ-017`, `AC-014`                                                                             | `T-001`                                                                   |        |
@@ -449,7 +449,7 @@ approved_at: "2026-12-17"
 
 ### `T-016`: `OutboxRelayService` (backoff, timeout, DLQ + audit, crash recovery)
 
-- **Status:** `[ ]`
+- **Status:** `[x]`
 - **Links:** `REQ-014`, `AC-011`
 - **Depends On:** `T-015`
 - **Scope (Files / Components):**
@@ -472,10 +472,10 @@ approved_at: "2026-12-17"
   - For crash-between-publish-and-mark test, inject a fake `EventPublisher` backed by `PostgresDedupeRepository` + a counter, and wrap `mark_published` (or UoW commit) to raise once.
   - Keep `run_once()` / `poll_once()` synchronous-step friendly for tests (no `time.sleep` or infinite loops in unit/integration tests).
 - **Definition of Done:**
-  - [ ] Failing tests written first and verified red.
-  - [ ] Both `test_outbox_relay_backoff.py` and `test_outbox_relay.py` pass (zero `time.sleep`).
-  - [ ] `ruff` and `lint-imports` pass.
-  - [ ] Committed as `feat(application): implement OutboxRelayService with backoff, DLQ, and dedupe [T-016]`.
+  - [x] Failing tests written first and verified red.
+  - [x] Both `test_outbox_relay_backoff.py` and `test_outbox_relay.py` pass (zero `time.sleep`).
+  - [x] `ruff` and `lint-imports` pass.
+  - [x] Committed as `feat(application): implement OutboxRelayService with backoff, DLQ, and dedupe [T-016]`.
 
 ### `T-017`: `PostgresPartitionMaintainer` & `PartitionMaintenanceUseCase`
 

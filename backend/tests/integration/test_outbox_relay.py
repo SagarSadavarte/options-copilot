@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
@@ -11,6 +11,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from options_copilot.adapters.messaging.noop_publisher import NoopEventPublisher
+from options_copilot.adapters.persistence.audit_repo import PostgresAuditLogRepository
 from options_copilot.adapters.persistence.engine import (
     create_async_db_engine,
     create_session_factory,
@@ -20,6 +21,7 @@ from options_copilot.adapters.persistence.outbox_repo import (
     PostgresOutboxRepository,
 )
 from options_copilot.adapters.persistence.uow import AsyncSqlAlchemyUnitOfWork
+from options_copilot.application.outbox_relay import OutboxRelayService
 from options_copilot.core.canonical.enums import OutboxStatus
 from options_copilot.core.canonical.models import OutboxEvent
 from tests.integration.conftest import MemberLogins, run_alembic
@@ -35,6 +37,19 @@ def relay_env(
     run_alembic(postgres_admin_url, "upgrade", "head")
     assert callable(provision_member_logins_fn)
     logins: MemberLogins = provision_member_logins_fn(postgres_admin_url)
+
+    async def _ensure_audit_partition() -> None:
+        w_eng = create_async_db_engine(logins.worker_url)
+        try:
+            async with w_eng.begin() as conn:
+                await conn.execute(
+                    text("SELECT system.ensure_monthly_partitions(:d, 0)"),
+                    {"d": date(2026, 6, 15)},
+                )
+        finally:
+            await w_eng.dispose()
+
+    asyncio.run(_ensure_audit_partition())
     return postgres_admin_url, logins
 
 
@@ -295,3 +310,283 @@ def test_noop_event_publisher_accepts_event() -> None:
     """NoopEventPublisher publishes without error."""
     publisher = NoopEventPublisher()
     asyncio.run(publisher.publish(_make_event()))
+
+
+class _MutableClock:
+    def __init__(self, current: datetime) -> None:
+        self.current = current
+
+    def now_utc(self) -> datetime:
+        return self.current
+
+    def today_utc(self) -> date:
+        return self.current.date()
+
+
+def test_relay_backoff_retries_then_dead_letters_with_audit(
+    relay_env: tuple[str, MemberLogins],
+) -> None:
+    """AC-011: Failures retry with exponential backoff; max_attempts writes DLQ + audit row."""
+    admin_url, logins = relay_env
+    event = _make_event()
+    clock = _MutableClock(NOW)
+
+    class _AlwaysFailingPublisher:
+        async def publish(self, ev: OutboxEvent) -> None:
+            raise RuntimeError("broker down password=secret_pw_123")
+
+    async def _run() -> None:
+        await _truncate_outbox_tables(admin_url)
+        await _seed_events(logins.worker_url, [event])
+
+        r_eng = create_async_db_engine(logins.relay_url)
+        a_eng = create_async_engine(admin_url)
+        factory = create_session_factory(r_eng)
+        service = OutboxRelayService(
+            uow_factory=lambda: AsyncSqlAlchemyUnitOfWork(factory),
+            outbox_repo_factory=lambda uow: PostgresOutboxRepository(uow.session),
+            audit_repo_factory=lambda uow: PostgresAuditLogRepository(uow.session),
+            publisher=_AlwaysFailingPublisher(),
+            clock=clock,
+            max_attempts=3,
+            jitter_fn=lambda lo, _hi: lo,
+        )
+        try:
+            # Attempt 1 -> retry at NOW + 2s
+            assert await service.poll_once() == 1
+            # Not eligible before next_attempt_at_utc
+            assert await service.poll_once() == 0
+
+            clock.current = NOW + timedelta(seconds=2)
+            # Attempt 2 -> retry at NOW + 2s + 4s
+            assert await service.poll_once() == 1
+
+            async with a_eng.connect() as conn:
+                mid = (
+                    await conn.execute(
+                        text(
+                            "SELECT status, attempts, next_attempt_at_utc, last_error "
+                            "FROM system.outbox_events WHERE event_id = :id"
+                        ),
+                        {"id": event.event_id},
+                    )
+                ).one()
+                assert mid[0] == "PENDING"
+                assert mid[1] == 2
+                assert mid[2] == NOW + timedelta(seconds=6)
+                assert "secret_pw_123" not in mid[3]
+
+            # Attempt 3 (max_attempts) -> DEAD_LETTER + OUTBOX_DEAD_LETTER audit row
+            clock.current = NOW + timedelta(seconds=6)
+            assert await service.poll_once() == 1
+
+            async with a_eng.connect() as conn:
+                dlq = (
+                    await conn.execute(
+                        text(
+                            "SELECT status, attempts, last_error "
+                            "FROM system.outbox_events WHERE event_id = :id"
+                        ),
+                        {"id": event.event_id},
+                    )
+                ).one()
+                assert dlq[0] == "DEAD_LETTER"
+                assert dlq[1] == 3
+                assert "secret_pw_123" not in dlq[2]
+
+                audit = (
+                    await conn.execute(
+                        text(
+                            "SELECT category, correlation_id, status, details->>'event_id' "
+                            "FROM system.audit_log "
+                            "WHERE category = 'OUTBOX_DEAD_LETTER' "
+                            "AND details->>'event_id' = :eid"
+                        ),
+                        {"eid": str(event.event_id)},
+                    )
+                ).one()
+                assert audit == (
+                    "OUTBOX_DEAD_LETTER",
+                    "corr-relay",
+                    "DEAD_LETTER",
+                    str(event.event_id),
+                )
+        finally:
+            await r_eng.dispose()
+            await a_eng.dispose()
+
+    asyncio.run(_run())
+
+
+def test_relay_dead_letter_and_audit_are_atomic_on_audit_failure(
+    relay_env: tuple[str, MemberLogins],
+) -> None:
+    """If audit_repo.append fails, DEAD_LETTER update rolls back atomically."""
+    admin_url, logins = relay_env
+    event = _make_event(attempts=4)
+
+    class _FailPublisher:
+        async def publish(self, ev: OutboxEvent) -> None:
+            raise RuntimeError("boom")
+
+    class _FailingAuditRepo:
+        async def append(self, entry: object) -> UUID:
+            raise RuntimeError("audit write failed")
+
+    async def _run() -> None:
+        await _truncate_outbox_tables(admin_url)
+        await _seed_events(logins.worker_url, [event])
+
+        r_eng = create_async_db_engine(logins.relay_url)
+        a_eng = create_async_engine(admin_url)
+        factory = create_session_factory(r_eng)
+        service = OutboxRelayService(
+            uow_factory=lambda: AsyncSqlAlchemyUnitOfWork(factory),
+            outbox_repo_factory=lambda uow: PostgresOutboxRepository(uow.session),
+            audit_repo_factory=lambda _uow: _FailingAuditRepo(),  # type: ignore[arg-type,return-value]
+            publisher=_FailPublisher(),
+            clock=_MutableClock(NOW),
+            max_attempts=5,
+        )
+        try:
+            with pytest.raises(RuntimeError, match="audit write failed"):
+                await service.poll_once()
+
+            async with a_eng.connect() as conn:
+                row = (
+                    await conn.execute(
+                        text(
+                            "SELECT status, attempts FROM system.outbox_events WHERE event_id = :id"
+                        ),
+                        {"id": event.event_id},
+                    )
+                ).one()
+                assert row == ("PENDING", 4)
+        finally:
+            await r_eng.dispose()
+            await a_eng.dispose()
+
+    asyncio.run(_run())
+
+
+def test_relay_crash_between_publish_and_mark_deduplicated(
+    relay_env: tuple[str, MemberLogins],
+) -> None:
+    """AC-011: Crash after publish before mark_published redelivers; consumer dedupes once."""
+    admin_url, logins = relay_env
+    event = _make_event()
+    side_effects: list[UUID] = []
+    deliveries: list[UUID] = []
+    fail_mark_once = {"should_fail": True}
+
+    async def _run() -> None:
+        await _truncate_outbox_tables(admin_url)
+        await _seed_events(logins.worker_url, [event])
+
+        r_eng = create_async_db_engine(logins.relay_url)
+        a_eng = create_async_engine(admin_url)
+        factory = create_session_factory(r_eng)
+
+        class _IdempotentConsumerPublisher:
+            async def publish(self, ev: OutboxEvent) -> None:
+                deliveries.append(ev.event_id)
+                async with AsyncSqlAlchemyUnitOfWork(factory) as c_uow:
+                    dedupe = PostgresDedupeRepository(c_uow.session)
+                    if await dedupe.try_record_processed(ev.event_id, "consumer-1", NOW):
+                        side_effects.append(ev.event_id)
+                    await c_uow.commit()
+
+        class _CrashOnFirstMarkRepo(PostgresOutboxRepository):
+            async def mark_published(self, event_id: UUID, published_at_utc: datetime) -> None:
+                if fail_mark_once["should_fail"]:
+                    fail_mark_once["should_fail"] = False
+                    raise RuntimeError("simulated relay crash before mark")
+                await super().mark_published(event_id, published_at_utc)
+
+        service = OutboxRelayService(
+            uow_factory=lambda: AsyncSqlAlchemyUnitOfWork(factory),
+            outbox_repo_factory=lambda uow: _CrashOnFirstMarkRepo(uow.session),
+            audit_repo_factory=lambda uow: PostgresAuditLogRepository(uow.session),
+            publisher=_IdempotentConsumerPublisher(),
+            clock=_MutableClock(NOW),
+        )
+        try:
+            with pytest.raises(RuntimeError, match="simulated relay crash"):
+                await service.poll_once()
+
+            # Transaction rolled back: row stays PENDING, lock is released, side effect ran once.
+            assert deliveries == [event.event_id]
+            assert side_effects == [event.event_id]
+
+            # Next poll redelivers (at-least-once), consumer dedupes, row becomes PUBLISHED.
+            assert await service.poll_once() == 1
+            assert deliveries == [event.event_id, event.event_id]
+            assert side_effects == [event.event_id]
+
+            async with a_eng.connect() as conn:
+                row = (
+                    await conn.execute(
+                        text(
+                            "SELECT status, published_at_utc "
+                            "FROM system.outbox_events WHERE event_id = :id"
+                        ),
+                        {"id": event.event_id},
+                    )
+                ).one()
+                assert row == ("PUBLISHED", NOW)
+        finally:
+            await r_eng.dispose()
+            await a_eng.dispose()
+
+    asyncio.run(_run())
+
+
+def test_relay_timeout_treated_as_retryable(
+    relay_env: tuple[str, MemberLogins],
+) -> None:
+    """AC-011: TimeoutError from asyncio.wait_for retries the event instead of dead-lettering."""
+    admin_url, logins = relay_env
+    event = _make_event()
+
+    class _HangingPublisher:
+        async def publish(self, ev: OutboxEvent) -> None:
+            await asyncio.Future()
+
+    async def _run() -> None:
+        await _truncate_outbox_tables(admin_url)
+        await _seed_events(logins.worker_url, [event])
+
+        r_eng = create_async_db_engine(logins.relay_url)
+        a_eng = create_async_engine(admin_url)
+        factory = create_session_factory(r_eng)
+        service = OutboxRelayService(
+            uow_factory=lambda: AsyncSqlAlchemyUnitOfWork(factory),
+            outbox_repo_factory=lambda uow: PostgresOutboxRepository(uow.session),
+            audit_repo_factory=lambda uow: PostgresAuditLogRepository(uow.session),
+            publisher=_HangingPublisher(),
+            clock=_MutableClock(NOW),
+            publish_timeout_seconds=0.01,
+            jitter_fn=lambda lo, _hi: lo,
+        )
+        try:
+            assert await service.poll_once() == 1
+
+            async with a_eng.connect() as conn:
+                row = (
+                    await conn.execute(
+                        text(
+                            "SELECT status, attempts, next_attempt_at_utc, last_error "
+                            "FROM system.outbox_events WHERE event_id = :id"
+                        ),
+                        {"id": event.event_id},
+                    )
+                ).one()
+                assert row[0] == "PENDING"
+                assert row[1] == 1
+                assert row[2] == NOW + timedelta(seconds=2)
+                assert "TimeoutError" in row[3]
+        finally:
+            await r_eng.dispose()
+            await a_eng.dispose()
+
+    asyncio.run(_run())
