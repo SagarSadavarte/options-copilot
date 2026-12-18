@@ -49,7 +49,7 @@ approved_at: "2026-12-17"
 | `T-025`  | [x]    | Full synthetic market `xx` fitness test (contract #10) & quality gate                 | `REQ-002`, `REQ-003`, `AC-003`                                                                | `T-007b`, `T-023`, `T-024`                                            | `[T-025]`  |
 | `T-026`  | [x]    | M00a-R: Millisecond timeouts, `market_code` `^[a-z]{2,4}$` & OpenAPI `422` DTO    | `REQ-006`, `REQ-007`, `AC-006`, `AC-011`, `AC-014` (`B-01`, `B-04`, `V-02`)         | `T-025`                                                                   | `[T-026]`    |
 | `T-027`  | [x]    | M00a-R: OTel runtime wiring, `sync_engine`, metrics hooks & readiness/cleanup         | `REQ-017`, `AC-014` (`V-01`, `B-02`, `B-03`, `OP-01`)                                   | `T-026`                                                                   | `[T-027]`    |
-| `T-028`  | [ ]    | M00a-R: Full regression, `verification-report.md` & `INDEX.md` sync                 | `AC-001`–`AC-016` (`D-01`, `D-02`)                                                         | `T-027`                                                                   |              |
+| `T-028`  | [x]    | M00a-R: Full regression, `verification-report.md` & `INDEX.md` sync                 | `AC-001`–`AC-016` (`D-01`, `D-02`)                                                         | `T-027`                                                                   | `[T-028]`    |
 
 ---
 
@@ -739,17 +739,17 @@ approved_at: "2026-12-17"
 
 ### `T-028`: M00a-R — Full regression, `verification-report.md` & `INDEX.md` sync
 
-- **Status:** `[ ]`
+- **Status:** `[x]`
 - **Links:** `AC-001`–`AC-016` (`D-01`, `D-02`)
 - **Depends On:** `T-027`
 - **Scope (Files / Components):**
   - `agentkit/project/specifications/M00a-platform-core/verification-report.md` (`status: In Review`)
   - `agentkit/project/specifications/M00a-platform-core/INDEX.md` (sync versions, statuses, commits, deferred items)
 - **Definition of Done:**
-  - [ ] Full clean `pytest --cov=options_copilot --cov-branch` passes (line `>= 80%`, branch `>= 70%`, `core/` `>= 90%`).
-  - [ ] `ruff check`, `ruff format --check`, `lint-imports`, `mypy --strict src/options_copilot/core`, `validate_markets.py`, and `validate.ps1` pass.
-  - [ ] `verification-report.md` written with `status: In Review` and deferred items recorded with owner/milestone.
-  - [ ] Committed as `docs(M00a): add verification report and sync spec index [T-028]`.
+  - [x] Full clean `pytest --cov=options_copilot --cov-branch` passes (line `>= 80%`, branch `>= 70%`, `core/` `>= 90%`).
+  - [x] `ruff check`, `ruff format --check`, `lint-imports`, `mypy --strict src/options_copilot/core`, `validate_markets.py`, and `validate.ps1` pass.
+  - [x] `verification-report.md` written with `status: In Review` and deferred items recorded with owner/milestone.
+  - [x] Committed as `docs(M00a): add verification report and sync spec index [T-028]`.
 
 ---
 
