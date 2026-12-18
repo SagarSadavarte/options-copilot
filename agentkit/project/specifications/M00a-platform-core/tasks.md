@@ -40,7 +40,7 @@ approved_at: "2026-12-17"
 | `T-016`  | [x]    | `OutboxRelayService` (backoff, timeout, DLQ + audit, crash recovery)                  | `REQ-014`, `AC-011`                                                                             | `T-015`                                                                   | `[T-016]` |
 | `T-017`  | [x]    | `PostgresPartitionMaintainer` & `PartitionMaintenanceUseCase`                       | `REQ-019`, `AC-015`                                                                             | `T-013`                                                                   | `[T-017]` |
 | `T-018`  | [x]    | `RedisCache` & `RedisRateLimiter` (`PTTL` + injected `Clock`)                   | `REQ-016`, `AC-013`                                                                             | `T-004`, `T-008`                                                        | `[T-018]` |
-| `T-019`  | [ ]    | OpenTelemetry setup & structured JSON logging with redaction                            | `REQ-017`, `AC-014`                                                                             | `T-001`                                                                   |        |
+| `T-019`  | [x]    | OpenTelemetry setup & structured JSON logging with redaction                            | `REQ-017`, `AC-014`                                                                             | `T-001`                                                                   | `[T-019]` |
 | `T-020`  | [ ]    | OpenAPI v1 contract (`contracts/openapi-v1.yaml`) & API Pydantic DTOs                 | `REQ-017`, `AC-014`                                                                             | `T-001`                                                                   |        |
 | `T-021`  | [ ]    | `ListMarketsUseCase`, `GetMarketUseCase` & `ReadinessCheckUseCase`                | `REQ-006`, `REQ-017`, `REQ-019`, `AC-006`, `AC-014`                                       | `T-004`, `T-006`, `T-017`                                             |        |
 | `T-022`  | [ ]    | FastAPI routers (`routes_health`, `routes_markets`) & `dependencies.py`           | `REQ-006`, `REQ-017`, `AC-006`, `AC-014`                                                    | `T-020`, `T-021`                                                        |        |
@@ -526,7 +526,7 @@ approved_at: "2026-12-17"
 
 ### `T-019`: OpenTelemetry setup & structured JSON logging with redaction
 
-- **Status:** `[ ]`
+- **Status:** `[x]`
 - **Links:** `REQ-017`, `AC-014` (observability)
 - **Depends On:** `T-001`
 - **Scope (Files / Components):**
@@ -541,9 +541,9 @@ approved_at: "2026-12-17"
 - **Implementation Notes (Green / Refactor):**
   - Follow `design.md` §12 (`TracerProvider`, `MeterProvider`, `FastAPIInstrumentor`, `SQLAlchemyInstrumentor`, `RedisInstrumentor`, key metrics).
 - **Definition of Done:**
-  - [ ] Failing tests written first and verified red.
-  - [ ] `pytest tests/unit/test_observability.py`, `ruff`, and `lint-imports` pass.
-  - [ ] Committed as `feat(observability): add OpenTelemetry setup and redacted JSON logging [T-019]`.
+  - [x] Failing tests written first and verified red.
+  - [x] `pytest tests/unit/test_observability.py`, `ruff`, and `lint-imports` pass.
+  - [x] Committed as `feat(observability): add OpenTelemetry setup and redacted JSON logging [T-019]`.
 
 ### `T-020`: OpenAPI v1 contract (`contracts/openapi-v1.yaml`) & API Pydantic DTOs
 
