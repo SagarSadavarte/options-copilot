@@ -39,7 +39,7 @@ approved_at: "2026-12-17"
 | `T-015`  | [x]    | Outbox relay claim/mark (`SKIP LOCKED`, `SET LOCAL`) & `DedupeRepository`         | `REQ-014`, `AC-011`                                                                             | `T-014`                                                                   | `[T-015]` |
 | `T-016`  | [x]    | `OutboxRelayService` (backoff, timeout, DLQ + audit, crash recovery)                  | `REQ-014`, `AC-011`                                                                             | `T-015`                                                                   | `[T-016]` |
 | `T-017`  | [x]    | `PostgresPartitionMaintainer` & `PartitionMaintenanceUseCase`                       | `REQ-019`, `AC-015`                                                                             | `T-013`                                                                   | `[T-017]` |
-| `T-018`  | [ ]    | `RedisCache` & `RedisRateLimiter` (`PTTL` + injected `Clock`)                   | `REQ-016`, `AC-013`                                                                             | `T-004`, `T-008`                                                        |        |
+| `T-018`  | [x]    | `RedisCache` & `RedisRateLimiter` (`PTTL` + injected `Clock`)                   | `REQ-016`, `AC-013`                                                                             | `T-004`, `T-008`                                                        | `[T-018]` |
 | `T-019`  | [ ]    | OpenTelemetry setup & structured JSON logging with redaction                            | `REQ-017`, `AC-014`                                                                             | `T-001`                                                                   |        |
 | `T-020`  | [ ]    | OpenAPI v1 contract (`contracts/openapi-v1.yaml`) & API Pydantic DTOs                 | `REQ-017`, `AC-014`                                                                             | `T-001`                                                                   |        |
 | `T-021`  | [ ]    | `ListMarketsUseCase`, `GetMarketUseCase` & `ReadinessCheckUseCase`                | `REQ-006`, `REQ-017`, `REQ-019`, `AC-006`, `AC-014`                                       | `T-004`, `T-006`, `T-017`                                             |        |
@@ -504,7 +504,7 @@ approved_at: "2026-12-17"
 
 ### `T-018`: `RedisCache` & `RedisRateLimiter` (`PTTL` + injected `Clock`)
 
-- **Status:** `[ ]`
+- **Status:** `[x]`
 - **Links:** `REQ-016`, `AC-013`
 - **Depends On:** `T-004`, `T-008`
 - **Scope (Files / Components):**
@@ -519,10 +519,10 @@ approved_at: "2026-12-17"
   - Use `redis.asyncio` and an atomic Redis operation (e.g., fixed-window key bucketed by `int(clock.now_utc().timestamp()) // window_seconds` with a Lua script for atomic `INCR` + `EXPIRE` on first hit) so window expiry is strictly deterministic via the injected `Clock`.
   - Support optional `key_prefix` for tenant/namespace scoping.
 - **Definition of Done:**
-  - [ ] Failing tests written first and verified red.
-  - [ ] Both unit and integration tests pass with **zero `time.sleep`**.
-  - [ ] `ruff` and `lint-imports` pass.
-  - [ ] Committed as `feat(cache): add RedisCache and atomic RedisRateLimiter adapters [T-018]`.
+  - [x] Failing tests written first and verified red.
+  - [x] Both unit and integration tests pass with **zero `time.sleep`**.
+  - [x] `ruff` and `lint-imports` pass.
+  - [x] Committed as `feat(cache): add RedisCache and atomic RedisRateLimiter adapters [T-018]`.
 
 ### `T-019`: OpenTelemetry setup & structured JSON logging with redaction
 
