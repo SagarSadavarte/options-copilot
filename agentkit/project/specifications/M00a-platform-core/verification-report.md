@@ -1,10 +1,10 @@
 ---
 status: Verified # Draft | In Review | Verified (Human only)
 module: M00a-platform-core
-verified_by: Antigravity (post M00a-R2 regression for Sagar Sadavarte)
+verified_by: Antigravity (post M00a-R2 and T-035 regression for Sagar Sadavarte)
 approved_by: "Sagar Sadavarte"
-approved_at: ""
-commit_sha: edff646
+approved_at: "2026-12-18T14:00:46-05:00"
+commit_sha: 062a660
 ---
 # Verification Report: `M00a-platform-core`
 
@@ -13,14 +13,15 @@ commit_sha: edff646
 - **Overall Verdict:** **PASS WITH NOTES** *(all 28 acceptance criteria `AC-001`–`AC-028` verified; `AC-016` live GitHub Actions execution completes once commits are pushed; 9 `validate.ps1` secret-scan findings are confined to gitignored `backend/.venv/`)*
 - **Spec Versions Verified:** [`requirements.md`](./requirements.md) `v0.2.4`, [`design.md`](./design.md) `v0.3.7`, [`tasks.md`](./tasks.md) `v0.1.4` *(all human-approved by Sagar Sadavarte on `2026-12-18`)*
 - **Tasks Completed:** `35/35` (`T-001`–`T-025` including `T-007b`, `M00a-R` `T-026`–`T-028`, `M00a-R2` `T-029`–`T-034`, and R2-REV `T-035`)
-- **Verified Commit Range:** Baseline `534d1c2` → `M00a-R` pushed `92d267d` → `M00a-R2` draft `5556d9d` → approved specs `d16c6b7` → `T-029` `b6094d8` → `T-030` `c52493a` → `T-031` `95bc638` → `T-032` `cbb0ed8` → `T-033` `edff646` *(plus 6 unit-test validation assertions added in `T-034`)*
+- **Verification Summary:** `T-034` finalized the M00a-R2 baseline at `efe0b66` with the then-current suite. `T-035` finalized the R2-REV implementation and verification at `062a660`; the final suite passed **357 tests** with overall and core coverage thresholds met.
+- **Verified Commit Range:** Baseline `534d1c2` → `M00a-R` pushed `92d267d` → `M00a-R2` approved specs `d16c6b7` → `T-029` `b6094d8` → `T-030` `c52493a` → `T-031` `95bc638` → `T-032` `cbb0ed8` → `T-033` `edff646` → `T-034` `efe0b66` → approved R2-REV specs `30a559c` → final `T-035` `062a660`.
 
 ## 2. Automated Verification Commands
 
 | Check                             | Command                                                              | Exit Code           | Result Summary                                                                                                                                               |
 | --------------------------------- | -------------------------------------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Full Test Suite + Branch Coverage | `pytest --cov=options_copilot --cov-branch`                        | `0`               | **`357 passed, 0 failed, 24 warnings`** in `91.57s` (single clean run)                                                                            |
-| Overall Coverage                  | `coverage.py` (from run above)                                     | `0`               | Overall line and branch thresholds pass; core line and branch thresholds pass (targets: line `>= 80%`, branch `>= 70%`; core line/branch `>= 90%`) |
+| Full Test Suite + Branch Coverage | `pytest --cov=options_copilot --cov-branch`                        | `0`               | **`357 passed, 0 failed, 24 warnings`** in `91.57s` (single clean run)                                                                             |
+| Overall Coverage                  | `coverage.py` (from run above)                                     | `0`               | Overall line and branch thresholds pass; core line and branch thresholds pass (targets: line `>= 80%`, branch `>= 70%`; core line/branch `>= 90%`)     |
 | Core Domain Coverage              | `coverage.py` (`options_copilot/core/*`)                         | `0`               | Line **`98.77%`** (`721/730`, target `>= 90%`); Branch **`93.86%`** (`107/114`, target `>= 90%`); Combined `98.10%` (`16` files) |
 | Architecture Boundaries           | `lint-imports`                                                     | `0`               | **`10 kept, 0 broken`** (`92` files, `262` dependencies)                                                                                         |
 | Lint                              | `ruff check src tests migrations`                                  | `0`               | All checks passed (`0` errors)                                                                                                                             |
@@ -61,7 +62,7 @@ commit_sha: edff646
 | `REQ-018`, `REQ-019`              | `AC-025` | Integration (PG 16)           | `tests/integration/test_partition_maintenance.py` (`22023` for `NULL`, negative, `> 36`, `start > end`, span `> 36`, out-of-range dates), `tests/integration/test_member_login_grants.py` (`PUBLIC` revoked on all 4 `SECURITY DEFINER` fns) (`F9`)                                                                                                         | **PASS**                           |
 | `REQ-014`                           | `AC-026` | Unit + Integration (PG 16)    | `tests/integration/test_outbox_relay.py::test_claim_pending_equal_timestamp_tie_breaker`, `tests/unit/test_outbox_relay_backoff.py::test_outbox_repo_validates_timeout_ordering` (`F10`)                                                                                                                                                                                  | **PASS**                           |
 | `REQ-014`                           | `AC-027` | Unit + Integration (PG 16)    | `test_insufficient_remaining_lease_budget_skips_publish_on_exact_equality`, `test_remaining_lease_budget_greater_than_required_publishes`, PostgreSQL clock/lease reclaim assertions (`R2-REV-01`, `R2-REV-02`)                                                                                                                                                         | **PASS**                           |
-| `REQ-007`, `REQ-011`                | `AC-028` | Unit + Integration (PG 16)    | `test_chain_snapshot_rejects_as_of_after_known_at`, `test_chain_snapshot_accepts_observation_before_or_equal_to_knowledge`, chain snapshot PIT cutoff predicates (`R2-REV-03`)                                                                                                                                                                                | **PASS**                           |
+| `REQ-007`, `REQ-011`              | `AC-028` | Unit + Integration (PG 16)    | `test_chain_snapshot_rejects_as_of_after_known_at`, `test_chain_snapshot_accepts_observation_before_or_equal_to_knowledge`, chain snapshot PIT cutoff predicates (`R2-REV-03`)                                                                                                                                                                                            | **PASS**                           |
 
 ## 4. NFR & Guardrail Verification
 
@@ -85,7 +86,7 @@ commit_sha: edff646
 
 - `V-01` / `B-02` (High), `B-01` (High), `B-04` (High), `V-02` (Medium), `B-03` (Medium), `OP-01` (Medium), `V-03` / `D-01`–`D-03` (Low/Med) — **All Resolved**.
 
-### `M00a-R2` (`T-029`–`T-034`, local `main` awaiting push)
+### `M00a-R2` (`T-029`–`T-034`, pushed baseline)
 
 | Finding         | Severity | Summary                                                                                  | Status                                                                                                                                                                                                     |
 | --------------- | -------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -106,7 +107,6 @@ commit_sha: edff646
 | `validate.ps1` `.venv` secret-scan false positives (9)                                | Platform / AgentKit     | `M00e`            | Upstream `agentkit/core/scripts/validate.ps1` `$excludedDirs` omits `.venv`; all 9 findings are inside gitignored `backend/.venv/Lib/site-packages/` (`0` tracked files). |
 | `us.yaml` `TODO-legal` markers (3)                                                    | Legal / Sagar Sadavarte | Pre-go-live         | `us.yaml` remains `enabled: true, go_live: false` until legal approval.                                                                                                         |
 | Corporate-action adjustment engine filtering                                              | Platform                | `M00c`            | `engines/` is an empty skeleton; downstream pricing/adjustments must filter `CorporateAction.is_active` (`status != CANCELLED`).                                              |
-| `approved_at: ""` in `M00a-R2` spec front matter                                      | Sagar Sadavarte         | Pre-closure         | Human set `status: Approved` and `approved_by: "Sagar Sadavarte"` on `0.2.3`/`0.3.6`/`0.1.3` (`2026-12-18` recorded in `INDEX.md`).                                   |
 | Alert rule for `outbox.dead_letter.audit_failures`                                      | Platform                | `M00e`            | Alert when `> 0` for `>= 2` lease cycles (`> 1 min`).                                                                                                                         |
 | SQLAlchemy 2.1 `.distinct(*exprs)` warnings (21) & `testcontainers` 4.13 warnings (3) | Platform                | `M00e` / dep bump | Harmless; keep `.distinct(*exprs)` while supporting SQLAlchemy `>=2.0.35,<3.0`.                                                                                                 |
 | Direct CLI wrapper coverage (`relay_main.py`, `partition_job_main.py`)                | Platform                | `M00e`            | Thin entrypoints; underlying use cases are covered.                                                                                                                                 |
