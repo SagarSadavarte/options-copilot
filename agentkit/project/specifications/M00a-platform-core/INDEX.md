@@ -1,7 +1,7 @@
 ---
 module: M00a-platform-core
 owner: Sagar Sadavarte
-lifecycle_status: Draft # Draft | In Review | Approved | Implementing | Verified | Closed
+lifecycle_status: In Review # Draft | In Review | Approved | Implementing | Verified | Closed
 last_updated: 2026-12-17
 ---
 # Module Spec Index: `M00a-platform-core`
@@ -14,10 +14,12 @@ First of five sequential platform spec units (`M00a → M00b → M00c → M00d �
 
 | Artifact            | Path                                    | Status    | Version | Approved By     | Approved At |
 | ------------------- | --------------------------------------- | --------- | ------- | --------------- | ----------- |
-| Requirements        | [`requirements.md`](./requirements.md) | In Review | 0.2.1   | —              | —          |
-| Design              | [`design.md`](./design.md)             | Approved  | 0.3.4   | Sagar Sadavarte | 2026-12-17  |
-| Tasks               | [`tasks.md`](./tasks.md)               | Draft     | 0.1.1   | —              | —          |
-| Verification Report | `verification-report.md`              | —        | —      | —              | —          |
+| Requirements        | [`requirements.md`](./requirements.md) | In Review | 0.2.2   | —              | —          |
+| Design              | [`design.md`](./design.md)             | In Review | 0.3.5   | —              | —          |
+| Tasks               | [`tasks.md`](./tasks.md)               | In Review | 0.1.2   | —              | —          |
+| Verification Report | `verification-report.md`              | Pending   | —      | —              | —          |
+
+> **Prior Approved Baseline (`534d1c2`):** `requirements.md` `v0.2.1`, `design.md` `v0.3.4`, and `tasks.md` `v0.1.1` were all **Approved by Sagar Sadavarte on `2026-12-17`**. Current `In Review` revisions are the `M00a-R` formal review amendments awaiting human approval.
 
 ## Related ADRs
 
@@ -37,6 +39,6 @@ First of five sequential platform spec units (`M00a → M00b → M00c → M00d �
 
 ## Delivery & Closure Links
 
-- **Branch / PR(s):** `—`
-- **Key Commits:** `—`
-- **Open Defects / Follow-ups:** None
+- **Branch / PR(s):** `main` (local, unpushed ahead of `origin/main` from `T-014`–`T-025`)
+- **Key Commits:** Baseline `534d1c2` (`T-001`–`T-025` complete, 306/306 tests passing)
+- **Open Defects / Follow-ups:** `M00a-R` review tasks `T-026`–`T-028` (`V-01`, `V-02`, `V-03`, `B-01`–`B-04`, `D-01`–`D-03`, `OP-01`)

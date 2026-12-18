@@ -2,15 +2,15 @@
 status: Approved # Draft | In Review | Approved (Human only)
 module: M00a-platform-core
 owner: Sagar Sadavarte
-version: 0.1.1
-requirements_version: 0.2.1
-design_version: 0.3.1
+version: 0.1.2
+requirements_version: 0.2.2
+design_version: 0.3.5
 approved_by: "Sagar Sadavarte"
 approved_at: "2026-12-17"
 ---
 # Tasks: `M00a-platform-core`
 
-> Execute **one task at a time** following `agentkit/core/workflows/04-implement.md` (Red → Green → Refactor, one atomic Conventional Commit per task referencing `[T-xxx]` per `CR-GIT-001`). **Hard gate (`CR-SDD-001`):** Do not write any production code until [`requirements.md`](./requirements.md) (`0.2.1`), [`design.md`](./design.md) (`0.3.0`), and this `tasks.md` **all** have `status: Approved` set by a human.
+> Execute **one task at a time** following `agentkit/core/workflows/04-implement.md` (Red → Green → Refactor, one atomic Conventional Commit per task referencing `[T-xxx]` per `CR-GIT-001`). **Hard gate (`CR-SDD-001`):** Do not write any production code for a revision until [`requirements.md`](./requirements.md) (`0.2.2`), [`design.md`](./design.md) (`0.3.5`), and this `tasks.md` (`0.1.2`) **all** have `status: Approved` set by a human. *(Prior baseline `T-001`–`T-025` was completed against approved `0.2.1` / `0.3.4` / `0.1.1` at commit `534d1c2`.)*
 
 > **Implementation Notes:**
 >
@@ -19,34 +19,37 @@ approved_at: "2026-12-17"
 
 ## Task Summary Table
 
-| ID         | Status | Title                                                                                   | Links (`REQ` / `AC`)                                                                            | Depends On                                                                  | Commit |
-| ---------- | ------ | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ------ |
-| `T-001`  | [x]    | Backend `pyproject.toml`, skeleton, `import-linter` 1–8 & `backend-ci.yml`       | `REQ-001`, `REQ-002`, `REQ-020`, `AC-001`, `AC-016`                                       | —                                                                          | `[T-001]` |
-| `T-002`  | [x]    | Architecture boundary negative tests & AST contract #9                                  | `REQ-002`, `AC-002`                                                                             | `T-001`                                                                   | `[T-002]` |
-| `T-003`  | [x]    | Core errors, canonical enums & immutable canonical models                               | `REQ-007`, `AC-007`                                                                             | `T-001`                                                                   | `[T-003]` |
-| `T-004`  | [x]    | Core async `Protocol` port interfaces                                                 | `REQ-008`, `AC-007`                                                                             | `T-003`                                                                   | `[T-004]` |
-| `T-005`  | [x]    | `MarketProfile` model & startup loader (valid + invalid)                              | `REQ-004`, `REQ-005`, `AC-004`, `AC-005`                                                    | `T-003`                                                                   | `[T-005]` |
-| `T-006`  | [x]    | Market visibility gate (`enabled`/`go_live`/`APP_ENV`) & `SystemClock`          | `REQ-006`, `REQ-008`, `AC-006`                                                                | `T-004`, `T-005`                                                        | `[T-006]` |
-| `T-007`  | [x]    | Market adapters (`us` split-vendor facade + `ca`/`india` stubs)                   | `REQ-001`, `REQ-009`, `AC-001`, `AC-007`                                                    | `T-004`                                                                   | `[T-007]` |
+| ID         | Status | Title                                                                                   | Links (`REQ` / `AC`)                                                                            | Depends On                                                                  | Commit       |
+| ---------- | ------ | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ------------ |
+| `T-001`  | [x]    | Backend `pyproject.toml`, skeleton, `import-linter` 1–8 & `backend-ci.yml`       | `REQ-001`, `REQ-002`, `REQ-020`, `AC-001`, `AC-016`                                       | —                                                                          | `[T-001]`  |
+| `T-002`  | [x]    | Architecture boundary negative tests & AST contract #9                                  | `REQ-002`, `AC-002`                                                                             | `T-001`                                                                   | `[T-002]`  |
+| `T-003`  | [x]    | Core errors, canonical enums & immutable canonical models                               | `REQ-007`, `AC-007`                                                                             | `T-001`                                                                   | `[T-003]`  |
+| `T-004`  | [x]    | Core async `Protocol` port interfaces                                                 | `REQ-008`, `AC-007`                                                                             | `T-003`                                                                   | `[T-004]`  |
+| `T-005`  | [x]    | `MarketProfile` model & startup loader (valid + invalid)                              | `REQ-004`, `REQ-005`, `AC-004`, `AC-005`                                                    | `T-003`                                                                   | `[T-005]`  |
+| `T-006`  | [x]    | Market visibility gate (`enabled`/`go_live`/`APP_ENV`) & `SystemClock`          | `REQ-006`, `REQ-008`, `AC-006`                                                                | `T-004`, `T-005`                                                        | `[T-006]`  |
+| `T-007`  | [x]    | Market adapters (`us` split-vendor facade + `ca`/`india` stubs)                   | `REQ-001`, `REQ-009`, `AC-001`, `AC-007`                                                    | `T-004`                                                                   | `[T-007]`  |
 | `T-007b` | [x]    | Basic synthetic market `xx` test (loader + in-memory adapter)                         | `REQ-003`, `AC-003`                                                                             | `T-005`, `T-006`, `T-007`                                             | `[T-007b]` |
-| `T-008`  | [x]    | Async Alembic `env.py`, `testcontainers` fixture & `0001_schemas_and_roles`       | `REQ-010`, `REQ-018`, `AC-012`                                                                | `T-001`                                                                   | `[T-008]` |
-| `T-009`  | [x]    | Migrations `0002_shared_canonical_tables` & `0003_system_outbox_dedupe_audit`       | `REQ-010`, `REQ-012`, `REQ-013`, `REQ-014`, `REQ-015`                                     | `T-008`                                                                   | `[T-009]` |
-| `T-010`  | [x]    | Migrations `0004_lifecycle_triggers_and_partitions` & `0005_grants_and_permissions` | `REQ-012`, `REQ-015`, `REQ-018`, `REQ-019`                                                  | `T-009`                                                                   | `[T-010]` |
-| `T-011`  | [x]    | Member-login grants, ownership & `ALTER DEFAULT PRIVILEGES` tests                     | `REQ-018`, `AC-012`                                                                             | `T-010`                                                                   | `[T-011]` |
-| `T-012`  | [x]    | PIT immutability, unique keys & lifecycle trigger tests                                 | `REQ-010`, `REQ-012`, `AC-009`                                                                | `T-010`                                                                   | `[T-012]` |
-| `T-013`  | [x]    | Async SQLAlchemy engine, UoW & `PostgresMarketDataRepository` (`DISTINCT ON`)       | `REQ-010`, `REQ-011`, `AC-008`                                                                | `T-004`, `T-010`                                                        | `[T-013]` |
-| `T-014`  | [x]    | `PostgresAuditLogRepository` & `PostgresOutboxRepository.add` (no `RETURNING`)    | `REQ-013`, `REQ-015`, `REQ-018`, `AC-010`, `AC-012`                                       | `T-013`                                                                   | `[T-014]` |
-| `T-015`  | [x]    | Outbox relay claim/mark (`SKIP LOCKED`, `SET LOCAL`) & `DedupeRepository`         | `REQ-014`, `AC-011`                                                                             | `T-014`                                                                   | `[T-015]` |
-| `T-016`  | [x]    | `OutboxRelayService` (backoff, timeout, DLQ + audit, crash recovery)                  | `REQ-014`, `AC-011`                                                                             | `T-015`                                                                   | `[T-016]` |
-| `T-017`  | [x]    | `PostgresPartitionMaintainer` & `PartitionMaintenanceUseCase`                       | `REQ-019`, `AC-015`                                                                             | `T-013`                                                                   | `[T-017]` |
-| `T-018`  | [x]    | `RedisCache` & `RedisRateLimiter` (`PTTL` + injected `Clock`)                   | `REQ-016`, `AC-013`                                                                             | `T-004`, `T-008`                                                        | `[T-018]` |
-| `T-019`  | [x]    | OpenTelemetry setup & structured JSON logging with redaction                            | `REQ-017`, `AC-014`                                                                             | `T-001`                                                                   | `[T-019]` |
-| `T-020`  | [x]    | OpenAPI v1 contract (`contracts/openapi-v1.yaml`) & API Pydantic DTOs                 | `REQ-017`, `AC-014`                                                                             | `T-001`                                                                   | `[T-020]` |
-| `T-021`  | [x]    | `ListMarketsUseCase`, `GetMarketUseCase` & `ReadinessCheckUseCase`                | `REQ-006`, `REQ-017`, `REQ-019`, `AC-006`, `AC-014`                                       | `T-004`, `T-006`, `T-017`                                             | `[T-021]` |
-| `T-022`  | [x]    | FastAPI routers (`routes_health`, `routes_markets`) & `dependencies.py`           | `REQ-006`, `REQ-017`, `AC-006`, `AC-014`                                                    | `T-020`, `T-021`                                                        | `[T-022]` |
-| `T-023`  | [x]    | Bootstrap composition root (`settings`, `container`, entrypoints)                   | `REQ-004`, `REQ-005`, `REQ-014`, `REQ-017`, `REQ-019`, `AC-004`, `AC-005`, `AC-011` | `T-006`, `T-007`, `T-016`, `T-017`, `T-018`, `T-019`, `T-022` | `[T-023]` |
-| `T-024`  | [x]    | Integration & contract tests: markets API, health API & OpenAPI v1                      | `REQ-006`, `REQ-017`, `REQ-019`, `AC-006`, `AC-014`                                       | `T-023`                                                                   | `[T-024]` |
-| `T-025`  | [x]    | Full synthetic market `xx` fitness test (contract #10) & quality gate                 | `REQ-002`, `REQ-003`, `AC-003`                                                                | `T-007b`, `T-023`, `T-024`                                            | `[T-025]` |
+| `T-008`  | [x]    | Async Alembic `env.py`, `testcontainers` fixture & `0001_schemas_and_roles`       | `REQ-010`, `REQ-018`, `AC-012`                                                                | `T-001`                                                                   | `[T-008]`  |
+| `T-009`  | [x]    | Migrations `0002_shared_canonical_tables` & `0003_system_outbox_dedupe_audit`       | `REQ-010`, `REQ-012`, `REQ-013`, `REQ-014`, `REQ-015`                                     | `T-008`                                                                   | `[T-009]`  |
+| `T-010`  | [x]    | Migrations `0004_lifecycle_triggers_and_partitions` & `0005_grants_and_permissions` | `REQ-012`, `REQ-015`, `REQ-018`, `REQ-019`                                                  | `T-009`                                                                   | `[T-010]`  |
+| `T-011`  | [x]    | Member-login grants, ownership & `ALTER DEFAULT PRIVILEGES` tests                     | `REQ-018`, `AC-012`                                                                             | `T-010`                                                                   | `[T-011]`  |
+| `T-012`  | [x]    | PIT immutability, unique keys & lifecycle trigger tests                                 | `REQ-010`, `REQ-012`, `AC-009`                                                                | `T-010`                                                                   | `[T-012]`  |
+| `T-013`  | [x]    | Async SQLAlchemy engine, UoW & `PostgresMarketDataRepository` (`DISTINCT ON`)       | `REQ-010`, `REQ-011`, `AC-008`                                                                | `T-004`, `T-010`                                                        | `[T-013]`  |
+| `T-014`  | [x]    | `PostgresAuditLogRepository` & `PostgresOutboxRepository.add` (no `RETURNING`)    | `REQ-013`, `REQ-015`, `REQ-018`, `AC-010`, `AC-012`                                       | `T-013`                                                                   | `[T-014]`  |
+| `T-015`  | [x]    | Outbox relay claim/mark (`SKIP LOCKED`, `SET LOCAL`) & `DedupeRepository`         | `REQ-014`, `AC-011`                                                                             | `T-014`                                                                   | `[T-015]`  |
+| `T-016`  | [x]    | `OutboxRelayService` (backoff, timeout, DLQ + audit, crash recovery)                  | `REQ-014`, `AC-011`                                                                             | `T-015`                                                                   | `[T-016]`  |
+| `T-017`  | [x]    | `PostgresPartitionMaintainer` & `PartitionMaintenanceUseCase`                       | `REQ-019`, `AC-015`                                                                             | `T-013`                                                                   | `[T-017]`  |
+| `T-018`  | [x]    | `RedisCache` & `RedisRateLimiter` (`PTTL` + injected `Clock`)                   | `REQ-016`, `AC-013`                                                                             | `T-004`, `T-008`                                                        | `[T-018]`  |
+| `T-019`  | [x]    | OpenTelemetry setup & structured JSON logging with redaction                            | `REQ-017`, `AC-014`                                                                             | `T-001`                                                                   | `[T-019]`  |
+| `T-020`  | [x]    | OpenAPI v1 contract (`contracts/openapi-v1.yaml`) & API Pydantic DTOs                 | `REQ-017`, `AC-014`                                                                             | `T-001`                                                                   | `[T-020]`  |
+| `T-021`  | [x]    | `ListMarketsUseCase`, `GetMarketUseCase` & `ReadinessCheckUseCase`                | `REQ-006`, `REQ-017`, `REQ-019`, `AC-006`, `AC-014`                                       | `T-004`, `T-006`, `T-017`                                             | `[T-021]`  |
+| `T-022`  | [x]    | FastAPI routers (`routes_health`, `routes_markets`) & `dependencies.py`           | `REQ-006`, `REQ-017`, `AC-006`, `AC-014`                                                    | `T-020`, `T-021`                                                        | `[T-022]`  |
+| `T-023`  | [x]    | Bootstrap composition root (`settings`, `container`, entrypoints)                   | `REQ-004`, `REQ-005`, `REQ-014`, `REQ-017`, `REQ-019`, `AC-004`, `AC-005`, `AC-011` | `T-006`, `T-007`, `T-016`, `T-017`, `T-018`, `T-019`, `T-022` | `[T-023]`  |
+| `T-024`  | [x]    | Integration & contract tests: markets API, health API & OpenAPI v1                      | `REQ-006`, `REQ-017`, `REQ-019`, `AC-006`, `AC-014`                                       | `T-023`                                                                   | `[T-024]`  |
+| `T-025`  | [x]    | Full synthetic market `xx` fitness test (contract #10) & quality gate                 | `REQ-002`, `REQ-003`, `AC-003`                                                                | `T-007b`, `T-023`, `T-024`                                            | `[T-025]`  |
+| `T-026`  | [ ]    | M00a-R: Millisecond timeouts, `market_code` `^[a-z]{2,4}$` & OpenAPI `422` DTO    | `REQ-006`, `REQ-007`, `AC-006`, `AC-011`, `AC-014` (`B-01`, `B-04`, `V-02`)         | `T-025`                                                                   |              |
+| `T-027`  | [ ]    | M00a-R: OTel runtime wiring, `sync_engine`, metrics hooks & readiness/cleanup         | `REQ-017`, `AC-014` (`V-01`, `B-02`, `B-03`, `OP-01`)                                   | `T-026`                                                                   |              |
+| `T-028`  | [ ]    | M00a-R: Full regression, `verification-report.md` & `INDEX.md` sync                 | `AC-001`–`AC-016` (`D-01`, `D-02`)                                                         | `T-027`                                                                   |              |
 
 ---
 
@@ -72,12 +75,12 @@ approved_at: "2026-12-17"
   - Keep `uv.lock` synced via `uv --directory backend sync`.
   - Do **not** add any dependency outside `design.md` §14 (`CR-DEP-001`).
 - **Definition of Done:**
-  - [x] Failing test written first and verified red.
-  - [x] `uv --directory backend run lint-imports` exits `0` across contracts 1–8.
-  - [x] `pytest tests/architecture/test_import_boundaries.py`, `ruff check`, `ruff format --check`, and `mypy --strict src/options_copilot/core` pass with zero errors.
-  - [x] `.github/workflows/backend-ci.yml` exists, is valid YAML, and runs `lint-imports`, `ruff`, `mypy`, and `pytest` (with `testcontainers`).
-  - [x] `.\agentkit\core\scripts\validate.ps1` passes after updating `project.yaml` *(0 errors on repo files; 6 false positives inside gitignored `backend/.venv/` because core `validate.ps1` `$excludedDirs` omits `.venv`)*.
-  - [x] Committed as `chore(backend): scaffold package skeleton and import-linter contracts [T-001]`.
+  - [X] Failing test written first and verified red.
+  - [X] `uv --directory backend run lint-imports` exits `0` across contracts 1–8.
+  - [X] `pytest tests/architecture/test_import_boundaries.py`, `ruff check`, `ruff format --check`, and `mypy --strict src/options_copilot/core` pass with zero errors.
+  - [X] `.github/workflows/backend-ci.yml` exists, is valid YAML, and runs `lint-imports`, `ruff`, `mypy`, and `pytest` (with `testcontainers`).
+  - [X] `.\agentkit\core\scripts\validate.ps1` passes after updating `project.yaml` *(0 errors on repo files; 6 false positives inside gitignored `backend/.venv/` because core `validate.ps1` `$excludedDirs` omits `.venv`)*.
+  - [X] Committed as `chore(backend): scaffold package skeleton and import-linter contracts [T-001]`.
 
 ### `T-002`: Architecture boundary negative tests & AST contract #9
 
@@ -97,10 +100,10 @@ approved_at: "2026-12-17"
   - Use `try/finally` (or pytest fixture teardown) so temporary violating files inside `backend/src/options_copilot/` are **always** removed even on failure, leaving `git status` clean.
   - Parse Python files with `ast.parse` checking `ast.Compare` / `ast.Constant` for market-code literals `"us"`, `"ca"`, `"in"` against `market_code` comparisons in `core/`, `engines/`, `compliance/`, and `ai/`.
 - **Definition of Done:**
-  - [x] Negative tests written first and verified red.
-  - [x] All contract #1, #8, #9 negative checks and positive pass run green; zero leftover temp files *(plus contract #7b adapter → application negative check)*.
-  - [x] `ruff` clean.
-  - [x] Committed as `test(architecture): add boundary violation and AST contract 9 tests [T-002]`.
+  - [X] Negative tests written first and verified red.
+  - [X] All contract #1, #8, #9 negative checks and positive pass run green; zero leftover temp files *(plus contract #7b adapter → application negative check)*.
+  - [X] `ruff` clean.
+  - [X] Committed as `test(architecture): add boundary violation and AST contract 9 tests [T-002]`.
 
 ### `T-003`: Core errors, canonical enums & immutable canonical models
 
@@ -124,10 +127,10 @@ approved_at: "2026-12-17"
   - Use stdlib `dataclasses` (`frozen=True, slots=True`), `enum.StrEnum`, `decimal.Decimal` for prices/strikes/rates/amounts/Greeks, `datetime`/`date`, and `uuid.UUID`.
   - Keep `core/` 100% free of third-party frameworks (no `pydantic`, `fastapi`, `sqlalchemy`).
 - **Definition of Done:**
-  - [x] Failing tests written first and verified red.
-  - [x] All unit tests pass; `mypy --strict src/options_copilot/core`, `ruff`, and `lint-imports` pass.
-  - [x] `core/` line coverage `>= 90%`.
-  - [x] Committed as `feat(core): add canonical enums, models, and domain errors [T-003]`.
+  - [X] Failing tests written first and verified red.
+  - [X] All unit tests pass; `mypy --strict src/options_copilot/core`, `ruff`, and `lint-imports` pass.
+  - [X] `core/` line coverage `>= 90%`.
+  - [X] Committed as `feat(core): add canonical enums, models, and domain errors [T-003]`.
 
 ### `T-004`: Core async `Protocol` port interfaces
 
@@ -151,9 +154,9 @@ approved_at: "2026-12-17"
 - **Implementation Notes (Green / Refactor):**
   - Match exact signatures in `design.md` §4 verbatim.
 - **Definition of Done:**
-  - [x] Failing tests written first and verified red.
-  - [x] `pytest tests/unit/test_ports_contracts.py`, `mypy --strict src/options_copilot/core`, `ruff`, and `lint-imports` pass.
-  - [x] Committed as `feat(core): define async Protocol port interfaces [T-004]`.
+  - [X] Failing tests written first and verified red.
+  - [X] `pytest tests/unit/test_ports_contracts.py`, `mypy --strict src/options_copilot/core`, `ruff`, and `lint-imports` pass.
+  - [X] Committed as `feat(core): define async Protocol port interfaces [T-004]`.
 
 ### `T-005`: `MarketProfile` model & startup loader (valid + invalid)
 
@@ -182,9 +185,9 @@ approved_at: "2026-12-17"
   - Keep `MarketProfile` frozen/immutable (use `MappingProxyType` or `tuple` for mappings/lists).
   - Do not hardcode `"us"`/`"ca"`/`"in"` literals inside `core/config/` (contract #9).
 - **Definition of Done:**
-  - [x] Failing tests written first and verified red.
-  - [x] All tests pass; `mypy --strict src/options_copilot/core`, `ruff`, and `lint-imports` + contract #9 pass.
-  - [x] Committed as `feat(core): add MarketProfile model and validating startup loader [T-005]`.
+  - [X] Failing tests written first and verified red.
+  - [X] All tests pass; `mypy --strict src/options_copilot/core`, `ruff`, and `lint-imports` + contract #9 pass.
+  - [X] Committed as `feat(core): add MarketProfile model and validating startup loader [T-005]`.
 
 ### `T-006`: Market visibility gate (`enabled`/`go_live`/`APP_ENV`) & `SystemClock`
 
@@ -205,9 +208,9 @@ approved_at: "2026-12-17"
 - **Implementation Notes (Green / Refactor):**
   - Follow `design.md` §6 runtime gate flowchart. Never distinguish between "unknown", "disabled", and "not live" in `MarketUnavailableError`.
 - **Definition of Done:**
-  - [x] Failing tests written first and verified red.
-  - [x] All tests pass; `mypy --strict src/options_copilot/core`, `ruff`, and `lint-imports` pass.
-  - [x] Committed as `feat(core): add market visibility gate and SystemClock adapter [T-006]`.
+  - [X] Failing tests written first and verified red.
+  - [X] All tests pass; `mypy --strict src/options_copilot/core`, `ruff`, and `lint-imports` pass.
+  - [X] Committed as `feat(core): add market visibility gate and SystemClock adapter [T-006]`.
 
 ### `T-007`: Market adapters (`us` split-vendor facade + `ca`/`india` stubs)
 
@@ -230,9 +233,9 @@ approved_at: "2026-12-17"
   - No live/network vendor calls (blocked on `ADR-008`, `NG-05`).
   - Ensure `us/`, `ca/`, and `india/` never import each other (contract #6).
 - **Definition of Done:**
-  - [x] Failing tests written first and verified red.
-  - [x] `pytest tests/unit/test_market_adapters.py`, `ruff`, and `lint-imports` pass.
-  - [x] Committed as `feat(adapters): add US facade adapter and CA/India stubs [T-007]`.
+  - [X] Failing tests written first and verified red.
+  - [X] `pytest tests/unit/test_market_adapters.py`, `ruff`, and `lint-imports` pass.
+  - [X] Committed as `feat(adapters): add US facade adapter and CA/India stubs [T-007]`.
 
 ### `T-007b`: Basic synthetic market `xx` test (loader + in-memory adapter)
 
@@ -248,9 +251,9 @@ approved_at: "2026-12-17"
 - **Implementation Notes (Green / Refactor):**
   - Keep this test fast and container-free (no `bootstrap/` or DB/Redis yet). `T-025` extends `test_synthetic_market_xx.py` to wire `xx` through `bootstrap/container.py`.
 - **Definition of Done:**
-  - [x] `pytest tests/architecture/test_synthetic_market_xx.py` passes with zero core/app/api edits.
-  - [x] `ruff` and contract #9 pass.
-  - [x] Committed as `test(architecture): add basic synthetic market xx loader/adapter test [T-007b]`.
+  - [X] `pytest tests/architecture/test_synthetic_market_xx.py` passes with zero core/app/api edits.
+  - [X] `ruff` and contract #9 pass.
+  - [X] Committed as `test(architecture): add basic synthetic market xx loader/adapter test [T-007b]`.
 
 ### `T-008`: Async Alembic `env.py`, `testcontainers` fixture & `0001_schemas_and_roles`
 
@@ -272,10 +275,10 @@ approved_at: "2026-12-17"
   - Match exact DDL in `design.md` §8 (`0001_schemas_and_roles.py`), including the `ALTER ROLE app_relay SET ...` reference defaults.
   - In `conftest.py`, generate random per-session passwords with `secrets.token_urlsafe(18)` for test `LOGIN INHERIT` roles (`svc_api_login`, `svc_worker_login`, `svc_relay_login`) to comply with `CR-SEC-002`.
 - **Definition of Done:**
-  - [x] Failing test written first and verified red.
-  - [x] `pytest tests/integration/test_migrations.py` passes against real PostgreSQL 16.
-  - [x] `ruff` clean and `validate.ps1` secret scan passes *(0 repo findings; same 6 false positives inside gitignored `backend/.venv/`)*.
-  - [x] Committed as `feat(db): add async Alembic setup and 0001 schemas/roles migration [T-008]`.
+  - [X] Failing test written first and verified red.
+  - [X] `pytest tests/integration/test_migrations.py` passes against real PostgreSQL 16.
+  - [X] `ruff` clean and `validate.ps1` secret scan passes *(0 repo findings; same 6 false positives inside gitignored `backend/.venv/`)*.
+  - [X] Committed as `feat(db): add async Alembic setup and 0001 schemas/roles migration [T-008]`.
 
 ### `T-009`: Migrations `0002_shared_canonical_tables` & `0003_system_outbox_dedupe_audit`
 
@@ -293,10 +296,10 @@ approved_at: "2026-12-17"
   - Match exact DDL in `design.md` §8 (`0002` and `0003`), including clean `downgrade()` paths.
   - Ensure `migrations/env.py` executes `SET ROLE app_schema_owner` before `0002` runs (grant `app_schema_owner` membership to the migrator role in `0001` or `conftest` as needed — verify without widening `app_api`/`app_worker`/`app_relay`).
 - **Definition of Done:**
-  - [x] Failing test written first and verified red.
-  - [x] `pytest tests/integration/test_migrations.py` passes (including `upgrade` → verify).
-  - [x] `ruff` clean.
-  - [x] Committed as `feat(db): add 0002 shared canonical and 0003 system tables migrations [T-009]`.
+  - [X] Failing test written first and verified red.
+  - [X] `pytest tests/integration/test_migrations.py` passes (including `upgrade` → verify).
+  - [X] `ruff` clean.
+  - [X] Committed as `feat(db): add 0002 shared canonical and 0003 system tables migrations [T-009]`.
 
 ### `T-010`: Migrations `0004_lifecycle_triggers_and_partitions` & `0005_grants_and_permissions`
 
@@ -317,10 +320,10 @@ approved_at: "2026-12-17"
 - **Implementation Notes (Green / Refactor):**
   - Match exact DDL in `design.md` §8 (`0004` and `0005`).
 - **Definition of Done:**
-  - [x] Failing test written first and verified red.
-  - [x] `alembic upgrade head` and `pytest tests/integration/test_migrations.py` pass cleanly.
-  - [x] `ruff` clean.
-  - [x] Committed as `feat(db): add 0004 triggers/partitions and 0005 grants migrations [T-010]`.
+  - [X] Failing test written first and verified red.
+  - [X] `alembic upgrade head` and `pytest tests/integration/test_migrations.py` pass cleanly.
+  - [X] `ruff` clean.
+  - [X] Committed as `feat(db): add 0004 triggers/partitions and 0005 grants migrations [T-010]`.
 
 ### `T-011`: Member-login grants, ownership & `ALTER DEFAULT PRIVILEGES` tests
 
@@ -342,9 +345,9 @@ approved_at: "2026-12-17"
   - Drop temporary dummy tables in fixture teardown.
   - Keep any fix to `0001`–`0005` / `env.py` minimal and strictly faithful to `design.md` §8.
 - **Definition of Done:**
-  - [x] All assertions pass when connecting directly as member `LOGIN INHERIT` roles (zero `SET ROLE` in runtime connections).
-  - [x] `ruff` clean.
-  - [x] Committed as `test(db): verify member-login grants, ownership, and default privileges [T-011]`.
+  - [X] All assertions pass when connecting directly as member `LOGIN INHERIT` roles (zero `SET ROLE` in runtime connections).
+  - [X] `ruff` clean.
+  - [X] Committed as `test(db): verify member-login grants, ownership, and default privileges [T-011]`.
 
 ### `T-012`: PIT immutability, unique keys & lifecycle trigger tests
 
@@ -368,9 +371,9 @@ approved_at: "2026-12-17"
 - **Implementation Notes (Green / Refactor):**
   - Parameterize over all 5 PIT tables with `pytest.mark.parametrize` so none is skipped.
 - **Definition of Done:**
-  - [x] All parametrized negative and positive checks pass against PostgreSQL 16.
-  - [x] `ruff` clean.
-  - [x] Committed as `test(db): verify PIT append-only grants and lifecycle history triggers [T-012]`.
+  - [X] All parametrized negative and positive checks pass against PostgreSQL 16.
+  - [X] `ruff` clean.
+  - [X] Committed as `test(db): verify PIT append-only grants and lifecycle history triggers [T-012]`.
 
 ### `T-013`: Async SQLAlchemy engine, UoW & `PostgresMarketDataRepository` (`DISTINCT ON`)
 
@@ -393,10 +396,10 @@ approved_at: "2026-12-17"
   - Perform inserts with `svc_worker_login` and reads with `svc_api_login` to validate least-privilege compatibility.
   - Return immutable canonical dataclasses from `core/canonical/models.py`.
 - **Definition of Done:**
-  - [x] Failing tests written first and verified red.
-  - [x] Both integration test files pass against PostgreSQL 16.
-  - [x] `ruff` and `lint-imports` pass.
-  - [x] Committed as `feat(persistence): add async UoW and PIT MarketDataRepository [T-013]`.
+  - [X] Failing tests written first and verified red.
+  - [X] Both integration test files pass against PostgreSQL 16.
+  - [X] `ruff` and `lint-imports` pass.
+  - [X] Committed as `feat(persistence): add async UoW and PIT MarketDataRepository [T-013]`.
 
 ### `T-014`: `PostgresAuditLogRepository` & `PostgresOutboxRepository.add` (no `RETURNING`)
 
@@ -416,10 +419,10 @@ approved_at: "2026-12-17"
   - Use `sqlalchemy.insert(table).values(...)` with **no `.returning()`** per `design.md` §10.
   - Ensure `outbox_repo.add` defaults `status='PENDING'`, `attempts=0`, `next_attempt_at_utc=event.occurred_at_utc` (or `event.next_attempt_at_utc`).
 - **Definition of Done:**
-  - [x] Failing tests written first and verified red.
-  - [x] Both integration test files pass against PostgreSQL 16.
-  - [x] `ruff` and `lint-imports` pass.
-  - [x] Committed as `feat(persistence): add INSERT-only audit and outbox repositories without RETURNING [T-014]`.
+  - [X] Failing tests written first and verified red.
+  - [X] Both integration test files pass against PostgreSQL 16.
+  - [X] `ruff` and `lint-imports` pass.
+  - [X] Committed as `feat(persistence): add INSERT-only audit and outbox repositories without RETURNING [T-014]`.
 
 ### `T-015`: Outbox relay claim/mark (`SKIP LOCKED`, `SET LOCAL`) & `DedupeRepository`
 
@@ -442,10 +445,10 @@ approved_at: "2026-12-17"
   - Execute `SET LOCAL lock_timeout = '10s'`, `SET LOCAL statement_timeout = '10s'`, `SET LOCAL idle_in_transaction_session_timeout = '15s'` at the start of every `claim_pending` call (using configurable values matching `settings.py`).
   - Use `INSERT INTO system.processed_events ... ON CONFLICT DO NOTHING` and check `result.rowcount == 1`.
 - **Definition of Done:**
-  - [x] Failing tests written first and verified red.
-  - [x] All relay persistence & concurrency tests pass against PostgreSQL 16 (zero `time.sleep`).
-  - [x] `ruff` and `lint-imports` pass.
-  - [x] Committed as `feat(persistence): add SKIP LOCKED outbox claim, SET LOCAL timeouts, and dedupe repo [T-015]`.
+  - [X] Failing tests written first and verified red.
+  - [X] All relay persistence & concurrency tests pass against PostgreSQL 16 (zero `time.sleep`).
+  - [X] `ruff` and `lint-imports` pass.
+  - [X] Committed as `feat(persistence): add SKIP LOCKED outbox claim, SET LOCAL timeouts, and dedupe repo [T-015]`.
 
 ### `T-016`: `OutboxRelayService` (backoff, timeout, DLQ + audit, crash recovery)
 
@@ -472,10 +475,10 @@ approved_at: "2026-12-17"
   - For crash-between-publish-and-mark test, inject a fake `EventPublisher` backed by `PostgresDedupeRepository` + a counter, and wrap `mark_published` (or UoW commit) to raise once.
   - Keep `run_once()` / `poll_once()` synchronous-step friendly for tests (no `time.sleep` or infinite loops in unit/integration tests).
 - **Definition of Done:**
-  - [x] Failing tests written first and verified red.
-  - [x] Both `test_outbox_relay_backoff.py` and `test_outbox_relay.py` pass (zero `time.sleep`).
-  - [x] `ruff` and `lint-imports` pass.
-  - [x] Committed as `feat(application): implement OutboxRelayService with backoff, DLQ, and dedupe [T-016]`.
+  - [X] Failing tests written first and verified red.
+  - [X] Both `test_outbox_relay_backoff.py` and `test_outbox_relay.py` pass (zero `time.sleep`).
+  - [X] `ruff` and `lint-imports` pass.
+  - [X] Committed as `feat(application): implement OutboxRelayService with backoff, DLQ, and dedupe [T-016]`.
 
 ### `T-017`: `PostgresPartitionMaintainer` & `PartitionMaintenanceUseCase`
 
@@ -497,10 +500,10 @@ approved_at: "2026-12-17"
   - Use the exact `pg_inherits` / `pg_class` / `pg_namespace` SQL from `design.md` §9 for `count_future_partitions`.
   - Verify `svc_api_login` can query `pg_inherits` / `pg_class` / `to_regclass('system.audit_log')` without needing `SELECT` on `system.audit_log` rows (it already has `USAGE` on `system` and `pg_catalog` is readable).
 - **Definition of Done:**
-  - [x] Failing tests written first and verified red.
-  - [x] `pytest tests/integration/test_partition_maintenance.py` passes against PostgreSQL 16.
-  - [x] `ruff` and `lint-imports` pass.
-  - [x] Committed as `feat(persistence): add partition maintainer and maintenance use case [T-017]`.
+  - [X] Failing tests written first and verified red.
+  - [X] `pytest tests/integration/test_partition_maintenance.py` passes against PostgreSQL 16.
+  - [X] `ruff` and `lint-imports` pass.
+  - [X] Committed as `feat(persistence): add partition maintainer and maintenance use case [T-017]`.
 
 ### `T-018`: `RedisCache` & `RedisRateLimiter` (`PTTL` + injected `Clock`)
 
@@ -519,10 +522,10 @@ approved_at: "2026-12-17"
   - Use `redis.asyncio` and an atomic Redis operation (e.g., fixed-window key bucketed by `int(clock.now_utc().timestamp()) // window_seconds` with a Lua script for atomic `INCR` + `EXPIRE` on first hit) so window expiry is strictly deterministic via the injected `Clock`.
   - Support optional `key_prefix` for tenant/namespace scoping.
 - **Definition of Done:**
-  - [x] Failing tests written first and verified red.
-  - [x] Both unit and integration tests pass with **zero `time.sleep`**.
-  - [x] `ruff` and `lint-imports` pass.
-  - [x] Committed as `feat(cache): add RedisCache and atomic RedisRateLimiter adapters [T-018]`.
+  - [X] Failing tests written first and verified red.
+  - [X] Both unit and integration tests pass with **zero `time.sleep`**.
+  - [X] `ruff` and `lint-imports` pass.
+  - [X] Committed as `feat(cache): add RedisCache and atomic RedisRateLimiter adapters [T-018]`.
 
 ### `T-019`: OpenTelemetry setup & structured JSON logging with redaction
 
@@ -541,9 +544,9 @@ approved_at: "2026-12-17"
 - **Implementation Notes (Green / Refactor):**
   - Follow `design.md` §12 (`TracerProvider`, `MeterProvider`, `FastAPIInstrumentor`, `SQLAlchemyInstrumentor`, `RedisInstrumentor`, key metrics).
 - **Definition of Done:**
-  - [x] Failing tests written first and verified red.
-  - [x] `pytest tests/unit/test_observability.py`, `ruff`, and `lint-imports` pass.
-  - [x] Committed as `feat(observability): add OpenTelemetry setup and redacted JSON logging [T-019]`.
+  - [X] Failing tests written first and verified red.
+  - [X] `pytest tests/unit/test_observability.py`, `ruff`, and `lint-imports` pass.
+  - [X] Committed as `feat(observability): add OpenTelemetry setup and redacted JSON logging [T-019]`.
 
 ### `T-020`: OpenAPI v1 contract (`contracts/openapi-v1.yaml`) & API Pydantic DTOs
 
@@ -562,9 +565,9 @@ approved_at: "2026-12-17"
 - **Implementation Notes (Green / Refactor):**
   - Use `model_config = ConfigDict(extra="forbid", frozen=True)` on all DTOs.
 - **Definition of Done:**
-  - [x] Failing tests written first and verified red.
-  - [x] `pytest tests/unit/test_api_schemas.py`, `ruff`, and `lint-imports` pass.
-  - [x] Committed as `feat(contracts): add OpenAPI v1 contract and Pydantic API schemas [T-020]`.
+  - [X] Failing tests written first and verified red.
+  - [X] `pytest tests/unit/test_api_schemas.py`, `ruff`, and `lint-imports` pass.
+  - [X] Committed as `feat(contracts): add OpenAPI v1 contract and Pydantic API schemas [T-020]`.
 
 ### `T-021`: `ListMarketsUseCase`, `GetMarketUseCase` & `ReadinessCheckUseCase`
 
@@ -586,9 +589,9 @@ approved_at: "2026-12-17"
   - Catch dependency ping exceptions inside `ReadinessCheckUseCase` and map to `False` (never leak stack traces or connection strings).
   - Depend strictly on `core/` ports/models (no `adapters/`).
 - **Definition of Done:**
-  - [x] Failing tests written first and verified red.
-  - [x] `pytest tests/unit/test_markets_and_health_use_cases.py`, `ruff`, and `lint-imports` pass.
-  - [x] Committed as `feat(application): add markets and readiness check use cases [T-021]`.
+  - [X] Failing tests written first and verified red.
+  - [X] `pytest tests/unit/test_markets_and_health_use_cases.py`, `ruff`, and `lint-imports` pass.
+  - [X] Committed as `feat(application): add markets and readiness check use cases [T-021]`.
 
 ### `T-022`: FastAPI routers (`routes_health`, `routes_markets`) & `dependencies.py`
 
@@ -611,9 +614,9 @@ approved_at: "2026-12-17"
   - Validate path parameter `code` against `^[a-z]{2,4}$` (or return `404` consistently if invalid — verify OpenAPI v1 compatibility).
   - Do **not** import `options_copilot.adapters` (contract #8).
 - **Definition of Done:**
-  - [x] Failing tests written first and verified red.
-  - [x] `pytest tests/unit/test_api_routes.py`, `ruff`, and `lint-imports` pass.
-  - [x] Committed as `feat(api): add health and markets FastAPI routers [T-022]`.
+  - [X] Failing tests written first and verified red.
+  - [X] `pytest tests/unit/test_api_routes.py`, `ruff`, and `lint-imports` pass.
+  - [X] Committed as `feat(api): add health and markets FastAPI routers [T-022]`.
 
 ### `T-023`: Bootstrap composition root (`settings`, `container`, entrypoints)
 
@@ -638,9 +641,9 @@ approved_at: "2026-12-17"
   - `bootstrap/` is the **only** package importing `options_copilot.adapters` (contract #8).
   - Add `correlation_id` middleware in `api_app.py` (reading/generating `X-Correlation-Id` and binding to `structlog` contextvars).
 - **Definition of Done:**
-  - [x] Failing tests written first and verified red.
-  - [x] `pytest tests/unit/test_settings_validation.py`, `ruff`, and `lint-imports` pass.
-  - [x] Committed as `feat(bootstrap): add composition root, settings validation, and entrypoints [T-023]`.
+  - [X] Failing tests written first and verified red.
+  - [X] `pytest tests/unit/test_settings_validation.py`, `ruff`, and `lint-imports` pass.
+  - [X] Committed as `feat(bootstrap): add composition root, settings validation, and entrypoints [T-023]`.
 
 ### `T-024`: Integration & contract tests: markets API, health API & OpenAPI v1
 
@@ -664,9 +667,9 @@ approved_at: "2026-12-17"
 - **Implementation Notes (Green / Refactor):**
   - Connect the API test container using `svc_api_login` (direct member `LOGIN INHERIT` role) to verify readiness works under real least-privilege API grants.
 - **Definition of Done:**
-  - [x] All integration and contract tests pass against real PostgreSQL 16 + Redis (zero `time.sleep`).
-  - [x] `ruff` clean.
-  - [x] Committed as `test(api): add markets, health, and OpenAPI v1 contract tests [T-024]`.
+  - [X] All integration and contract tests pass against real PostgreSQL 16 + Redis (zero `time.sleep`).
+  - [X] `ruff` clean.
+  - [X] Committed as `test(api): add markets, health, and OpenAPI v1 contract tests [T-024]`.
 
 ### `T-025`: Full synthetic market `xx` fitness test (contract #10) & quality gate
 
@@ -690,9 +693,63 @@ approved_at: "2026-12-17"
     - Assert zero occurrences of `time.sleep` in `backend/tests/`
     - `.\agentkit\core\scripts\validate.ps1` and `python .\agentkit\project\scripts\validate_markets.py`
 - **Definition of Done:**
-  - [x] Synthetic market `xx` fitness test passes with zero core/app/api edits.
-  - [x] All 10 boundary contracts, `ruff`, `mypy --strict`, coverage targets, no-`time.sleep` check, `validate.ps1`, and `validate_markets.py` pass.
-  - [x] Committed as `test(architecture): add synthetic market xx fitness test (contract 10) [T-025]`.
+  - [X] Synthetic market `xx` fitness test passes with zero core/app/api edits.
+  - [X] All 10 boundary contracts, `ruff`, `mypy --strict`, coverage targets, no-`time.sleep` check, `validate.ps1`, and `validate_markets.py` pass.
+  - [X] Committed as `test(architecture): add synthetic market xx fitness test (contract 10) [T-025]`.
+
+### `T-026`: M00a-R — Millisecond timeouts, `market_code` `^[a-z]{2,4}$` & OpenAPI `422` DTO
+
+- **Status:** `[ ]`
+- **Links:** `REQ-006`, `REQ-007`, `AC-006`, `AC-011`, `AC-014` (`B-01`, `B-04`, `V-02`)
+- **Depends On:** `T-025`
+- **Scope (Files / Components):**
+  - `backend/src/options_copilot/adapters/persistence/outbox_repo.py` (accept/emit millisecond-precision `SET LOCAL` timeouts via `lock_timeout_ms`, `statement_timeout_ms`, `idle_in_transaction_session_timeout_ms`, preserving backwards-compatible defaults)
+  - `backend/src/options_copilot/bootstrap/settings.py` & `container.py` (validate effective integer milliseconds: `0 < publish_ms < lock_ms < idle_ms` and `0 < statement_ms < idle_ms`; pass ms without truncation)
+  - `backend/src/options_copilot/core/canonical/models.py` (`_MARKET_CODE_RE = re.compile(r"^[a-z]{2,4}$")`)
+  - `backend/src/options_copilot/api/routes_markets.py` (return safe `ErrorResponse(code="INVALID_MARKET_CODE", message="Invalid market code.")` with HTTP `422` on malformed `code`, preserving byte-identical `404` for valid unknown/disabled/non-live codes)
+  - `backend/tests/unit/test_settings_validation.py`, `test_canonical_models.py`, `test_api_schemas.py`, `test_api_routes.py`, `backend/tests/integration/test_outbox_relay.py`, `backend/tests/contract/test_openapi_v1.py`
+- **Test-First Plan (Red):**
+  - Add boundary tests for `publish=5.0, lock=5.5, idle=6.0` (passes; PostgreSQL `SHOW lock_timeout == '5500ms'`, `SHOW statement_timeout`, and `SHOW idle_in_transaction_session_timeout` verified), invalid `statement_timeout >= idle`, non-finite values, and sub-millisecond fractional rejection (e.g. `5.0001s` raises `ValidationError` — deterministic `Decimal(str(v)) * 1000` conversion, zero float rounding).
+  - Add canonical model tests accepting `us`, `abc`, `abcd` and rejecting `a`, `abcde`, `US`.
+  - Add API & OpenAPI contract tests verifying malformed `code` returns HTTP `422` with `ErrorResponse` matching `contracts/openapi-v1.yaml`, while `ca`/`us`/`zz` retain byte-identical `404`.
+- **Definition of Done:**
+  - [ ] Failing tests written first and verified red.
+  - [ ] All unit, integration (PostgreSQL 16), contract, `ruff`, `mypy --strict`, and `lint-imports` checks pass.
+  - [ ] Committed as `fix(core,persistence,api): use ms timeouts, align market_code regex and 422 DTO [T-026]`.
+
+### `T-027`: M00a-R — OTel runtime wiring, `sync_engine`, metrics hooks & readiness/cleanup
+
+- **Status:** `[ ]`
+- **Links:** `REQ-017`, `AC-014` (`V-01`, `B-02`, `B-03`, `OP-01`)
+- **Depends On:** `T-026`
+- **Scope (Files / Components):**
+  - `backend/src/options_copilot/adapters/observability/otel.py` (instrument `AsyncEngine.sync_engine` when `sqlalchemy_engine` is passed; guard once-per-process global provider registration; prevent duplicate instrumentation via per-engine/ref-counted tracking; uninstrument owned registrations and shut down providers on shutdown)
+  - `backend/src/options_copilot/application/health.py` (optional `on_check_error: Callable[[str, Exception], None] | None = None`)
+  - `backend/src/options_copilot/application/outbox_relay.py` & `partitions.py` (optional lightweight metric recording callbacks/hooks — zero `adapters/` imports)
+  - `backend/src/options_copilot/bootstrap/{container.py,api_app.py,relay_main.py,partition_job_main.py}` (distinct default `service_name` per runtime entrypoint; enable instrumentation in runtime entrypoints without OTLP network export unless `OTLP_ENDPOINT` is set; wire `http.server.duration`, `outbox.*`, and `partitions.future_months` hooks; wire sanitized `on_check_error` logging; best-effort `Container.shutdown()` and partial-build cleanup)
+  - `backend/tests/unit/test_observability.py`, `test_markets_and_health_use_cases.py`, `test_settings_validation.py`, `backend/tests/integration/test_outbox_relay.py` (or dedicated `test_telemetry_wiring.py`)
+- **Test-First Plan (Red):**
+  - Verify in-memory span exporter & metric reader capture spans and metric measurements for representative HTTP, DB (`AsyncEngine`), Redis, relay, and partition operations with zero OTLP network calls and no duplicate instrumentation across repeated builds/shutdowns.
+  - Verify `ReadinessCheckUseCase` `on_check_error` receives DB/Redis/partition exceptions, bootstrap logs sanitized `dependency` + `error_type` + redacted message, and HTTP `503` remains booleans-only.
+  - Verify fault-injected `Container.shutdown()` still closes remaining resources after one cleanup failure.
+- **Definition of Done:**
+  - [ ] Failing tests written first and verified red.
+  - [ ] All unit, integration, `ruff`, `mypy --strict`, and `lint-imports` (10/10 kept) checks pass.
+  - [ ] Committed as `fix(bootstrap,observability): wire OTel runtime telemetry, readiness hook, and safe shutdown [T-027]`.
+
+### `T-028`: M00a-R — Full regression, `verification-report.md` & `INDEX.md` sync
+
+- **Status:** `[ ]`
+- **Links:** `AC-001`–`AC-016` (`D-01`, `D-02`)
+- **Depends On:** `T-027`
+- **Scope (Files / Components):**
+  - `agentkit/project/specifications/M00a-platform-core/verification-report.md` (`status: In Review`)
+  - `agentkit/project/specifications/M00a-platform-core/INDEX.md` (sync versions, statuses, commits, deferred items)
+- **Definition of Done:**
+  - [ ] Full clean `pytest --cov=options_copilot --cov-branch` passes (line `>= 80%`, branch `>= 70%`, `core/` `>= 90%`).
+  - [ ] `ruff check`, `ruff format --check`, `lint-imports`, `mypy --strict src/options_copilot/core`, `validate_markets.py`, and `validate.ps1` pass.
+  - [ ] `verification-report.md` written with `status: In Review` and deferred items recorded with owner/milestone.
+  - [ ] Committed as `docs(M00a): add verification report and sync spec index [T-028]`.
 
 ---
 
@@ -747,7 +804,8 @@ approved_at: "2026-12-17"
 
 ## Change Log
 
-| Version | Date       | Author                                  | Summary                                                                                                                                                                                                                                                                                                                                        |
-| ------- | ---------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0.1.0   | 2026-12-17 | Antigravity (draft for Sagar Sadavarte) | Initial TDD task breakdown (`T-001`–`T-025`) from approved `requirements.md` v0.2.0 and `design.md` v0.3.0; kept `status: Draft` per explicit user request                                                                                                                                                                          |
-| 0.1.1   | 2026-12-17 | Antigravity (draft for Sagar Sadavarte) | Pointed to `requirements.md` v0.2.1 and removed Spec Alignment Notes 1–2; added `.github/workflows/backend-ci.yml` to `T-001` (`REQ-020`/`AC-016`); added `T-007b` (basic synthetic market `xx` test, extended in `T-025`); required `T-008` `env.py` to fail if revision `>= 0001` and `app_schema_owner` is missing |
+| Version | Date       | Author                                  | Summary                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------- | ---------- | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.1.0   | 2026-12-17 | Antigravity (draft for Sagar Sadavarte) | Initial TDD task breakdown (`T-001`–`T-025`) from approved `requirements.md` v0.2.0 and `design.md` v0.3.0; kept `status: Draft` per explicit user request                                                                                                                                                                                                                               |
+| 0.1.1   | 2026-12-17 | Antigravity (draft for Sagar Sadavarte) | Pointed to `requirements.md` v0.2.1 and removed Spec Alignment Notes 1–2; added `.github/workflows/backend-ci.yml` to `T-001` (`REQ-020`/`AC-016`); added `T-007b` (basic synthetic market `xx` test, extended in `T-025`); required `T-008` `env.py` to fail if revision `>= 0001` and `app_schema_owner` is missing; **Approved by Sagar Sadavarte on 2026-12-17** |
+| 0.1.2   | 2026-12-17 | Antigravity (M00a-R amendment)          | Formal review amendment (`M00a-R`): pointed to `requirements.md` `0.2.2` and `design.md` `0.3.5`; added `T-026`, `T-027`, and `T-028` covering `B-01`, `B-02`, `B-03`, `B-04`, `V-01`, `V-02`, `V-03`, `D-01/D-02/D-03`, and `OP-01`; set `status: In Review`                                                                                                   |
