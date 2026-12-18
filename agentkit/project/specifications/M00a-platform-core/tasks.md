@@ -54,7 +54,7 @@ approved_at: ""
 | `T-030`  | [x]    | M00a-R2: Historical partitions (`ensure_partition_range` & backfill tests, `F3`)    | `AC-019` (`F3`)                                                                                 | `T-029`                                                                   | `[T-030]`  |
 | `T-031`  | [x]    | M00a-R2: Lifecycle PIT reconstruction & UTC/cutoff validation (`F4`)                  | `AC-020` (`F4`)                                                                                 | `T-029`                                                                   | `[T-031]`  |
 | `T-032`  | [x]    | M00a-R2: Corporate action revisions (stable key & cancellation, `F5`)                 | `AC-021` (`F5`)                                                                                 | `T-031`                                                                   | `[T-032]`  |
-| `T-033`  | [ ]    | M00a-R2: Database security (grants, default privs & `SECURITY DEFINER`, `F6/F7/F9`) | `AC-022`, `AC-023`, `AC-025` (`F6`, `F7`, `F9`)                                         | `T-029`                                                                   |              |
+| `T-033`  | [x]    | M00a-R2: Database security (grants, default privs & `SECURITY DEFINER`, `F6/F7/F9`) | `AC-022`, `AC-023`, `AC-025` (`F6`, `F7`, `F9`)                                         | `T-029`                                                                   | `[T-033]`  |
 | `T-034`  | [ ]    | M00a-R2: Final verification (`verification-report.md` & `INDEX.md` sync)            | `AC-001`–`AC-026`                                                                              | `T-030`, `T-032`, `T-033`                                             |              |
 
 ---
@@ -818,16 +818,16 @@ approved_at: ""
 
 ### `T-033`: M00a-R2 — Database security (`F6`, `F7`, `F9`)
 
-- **Status:** `[ ]`
+- **Status:** `[x]`
 - **Links:** `AC-022`, `AC-023`, `AC-025` (`F6`, `F7`, `F9`)
 - **Depends On:** `T-029`
 - **Scope (Files / Components):**
   - `backend/tests/integration/test_member_login_grants.py` (negative `svc_relay_login` `UPDATE` tests on `payload`/`headers`/etc. returning `42501`; `shared` default-privilege revoke test; `0006` upgrade/downgrade test)
   - `backend/tests/integration/test_partition_maintenance.py` (negative `SECURITY DEFINER` input validation tests returning `22023` for `NULL`, negative, `> 36`, `start > end`, out-of-range dates)
 - **Definition of Done:**
-  - [ ] All negative privilege and `SECURITY DEFINER` boundary tests pass against PostgreSQL 16.
-  - [ ] `ruff` and `lint-imports` pass.
-  - [ ] Committed as `test(security): verify R2 column-level relay grants and SECURITY DEFINER bounds [T-033]`.
+  - [x] All negative privilege and `SECURITY DEFINER` boundary tests pass against PostgreSQL 16.
+  - [x] `ruff` and `lint-imports` pass.
+  - [x] Committed as `test(security): verify R2 column-level relay grants and SECURITY DEFINER bounds [T-033]`.
 
 ### `T-034`: M00a-R2 — Final verification
 

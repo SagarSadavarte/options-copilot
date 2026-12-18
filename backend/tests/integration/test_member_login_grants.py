@@ -327,3 +327,216 @@ def test_only_app_worker_can_execute_ensure_monthly_partitions(
             assert _sqlstate(exc_info.value) == "42501"
 
     asyncio.run(_verify())
+
+
+def test_relay_outbox_update_restricted_to_delivery_and_lease_columns(
+    migrated_member_logins: tuple[str, MemberLogins],
+) -> None:
+    """AC-022 (F6): svc_relay_login can UPDATE only delivery/lease columns; others raise 42501."""
+    _, logins = migrated_member_logins
+    allowed_cols = (
+        "status",
+        "attempts",
+        "next_attempt_at_utc",
+        "published_at_utc",
+        "last_error",
+        "lease_token",
+        "locked_by",
+        "locked_until_utc",
+    )
+    immutable_updates = (
+        ("event_id", "gen_random_uuid()"),
+        ("tenant_id", "NULL"),
+        ("aggregate_type", "'Tampered'"),
+        ("aggregate_id", "'tampered-id'"),
+        ("event_type", "'TamperedEvent'"),
+        ("event_version", "99"),
+        ("payload", "'{}'::jsonb"),
+        ("headers", "'{}'::jsonb"),
+        ("occurred_at_utc", "now()"),
+    )
+
+    async def _verify() -> None:
+        has_tbl_upd = await _exec_as(
+            logins.relay_url,
+            "SELECT has_table_privilege(current_user, 'system.outbox_events', 'UPDATE')",
+        )
+        assert has_tbl_upd == [(False,)]
+
+        for col in allowed_cols:
+            has_col = await _exec_as(
+                logins.relay_url,
+                "SELECT has_column_privilege(current_user, 'system.outbox_events', :c, 'UPDATE')",
+                {"c": col},
+            )
+            assert has_col == [(True,)], f"app_relay missing UPDATE on {col}"
+
+        for col, expr in immutable_updates:
+            has_col = await _exec_as(
+                logins.relay_url,
+                "SELECT has_column_privilege(current_user, 'system.outbox_events', :c, 'UPDATE')",
+                {"c": col},
+            )
+            assert has_col == [(False,)], f"app_relay unexpectedly has UPDATE on {col}"
+            with pytest.raises(ProgrammingError) as exc_info:
+                await _exec_as(
+                    logins.relay_url,
+                    f"UPDATE system.outbox_events SET {col} = {expr} WHERE FALSE",
+                )
+            assert _sqlstate(exc_info.value) == "42501", f"Expected 42501 updating {col}"
+
+        with pytest.raises(ProgrammingError) as del_exc:
+            await _exec_as(logins.relay_url, "DELETE FROM system.outbox_events WHERE FALSE")
+        assert _sqlstate(del_exc.value) == "42501"
+        has_ins = await _exec_as(
+            logins.relay_url,
+            "SELECT has_table_privilege(current_user, 'system.outbox_events', 'INSERT')",
+        )
+        assert has_ins == [(False,)]
+
+    asyncio.run(_verify())
+
+
+def test_worker_explicit_inserts_and_function_execute_hardening(
+    migrated_member_logins: tuple[str, MemberLogins],
+) -> None:
+    """AC-023/AC-025 (F7/F9): Existing shared INSERT grants retained; PUBLIC revoked on all fns."""
+    admin_url, logins = migrated_member_logins
+
+    async def _verify() -> None:
+        for tbl in (
+            "chain_snapshots",
+            "corporate_actions",
+            "corporate_events",
+            "dividends",
+            "risk_free_curves",
+            "underlyings",
+            "option_contracts",
+        ):
+            assert await _exec_as(
+                logins.worker_url,
+                "SELECT has_table_privilege(current_user, :t, 'INSERT')",
+                {"t": f"shared.{tbl}"},
+            ) == [(True,)], f"app_worker lost INSERT on shared.{tbl}"
+
+        for hist in ("underlyings_lifecycle_history", "option_contracts_lifecycle_history"):
+            assert await _exec_as(
+                logins.worker_url,
+                "SELECT has_table_privilege(current_user, :t, 'INSERT')",
+                {"t": f"shared.{hist}"},
+            ) == [(False,)], f"app_worker has INSERT on shared.{hist}"
+
+        for fn in (
+            "shared.trg_underlyings_lifecycle()",
+            "shared.trg_option_contracts_lifecycle()",
+            "system.ensure_monthly_partitions(date, integer)",
+            "system.ensure_partition_range(date, date)",
+        ):
+            assert await _exec_as(
+                admin_url,
+                "SELECT has_function_privilege('public', :fn, 'EXECUTE')",
+                {"fn": fn},
+            ) == [(False,)], f"PUBLIC still has EXECUTE on {fn}"
+
+        assert await _exec_as(
+            logins.worker_url,
+            "SELECT has_function_privilege(current_user, "
+            "'system.ensure_partition_range(date, date)', 'EXECUTE')",
+        ) == [(True,)]
+        for url in (logins.api_url, logins.relay_url):
+            with pytest.raises(ProgrammingError) as exc_info:
+                await _exec_as(
+                    url,
+                    "SELECT system.ensure_partition_range(:s, :e)",
+                    {"s": date(2026, 12, 1), "e": date(2026, 12, 31)},
+                )
+            assert _sqlstate(exc_info.value) == "42501"
+
+    asyncio.run(_verify())
+
+
+def test_relay_state_transition_guards_reject_stale_lease_and_non_processing(
+    migrated_member_logins: tuple[str, MemberLogins],
+) -> None:
+    """AC-022 (F6): mark_published/mark_retry/mark_dead_letter return False on stale lease."""
+    from datetime import UTC, datetime, timedelta
+
+    from options_copilot.adapters.persistence.engine import (
+        create_async_db_engine,
+        create_session_factory,
+    )
+    from options_copilot.adapters.persistence.outbox_repo import PostgresOutboxRepository
+    from options_copilot.adapters.persistence.uow import AsyncSqlAlchemyUnitOfWork
+    from options_copilot.core.canonical.enums import OutboxStatus
+    from options_copilot.core.canonical.models import OutboxEvent
+
+    _, logins = migrated_member_logins
+    now = datetime(2026, 6, 15, 12, 0, tzinfo=UTC)
+    ev = OutboxEvent(
+        event_id=uuid4(),
+        tenant_id=None,
+        aggregate_type="Underlying",
+        aggregate_id="guard-1",
+        event_type="GuardEvent",
+        event_version=1,
+        payload={"ok": True},
+        headers={},
+        occurred_at_utc=now,
+        status=OutboxStatus.PENDING,
+        attempts=0,
+        next_attempt_at_utc=now,
+        published_at_utc=None,
+        last_error=None,
+    )
+    wrong_token = uuid4()
+
+    async def _verify() -> None:
+        w_eng = create_async_db_engine(logins.worker_url)
+        r_eng = create_async_db_engine(logins.relay_url)
+        try:
+            async with AsyncSqlAlchemyUnitOfWork(create_session_factory(w_eng)) as uow:
+                await PostgresOutboxRepository(uow.session).add(ev)
+                await uow.commit()
+
+            async with AsyncSqlAlchemyUnitOfWork(create_session_factory(r_eng)) as uow:
+                repo = PostgresOutboxRepository(uow.session)
+                assert await repo.mark_published(ev.event_id, now, lease_token=wrong_token) is False
+                assert (
+                    await repo.mark_retry(
+                        ev.event_id,
+                        1,
+                        now + timedelta(seconds=2),
+                        "err",
+                        lease_token=wrong_token,
+                    )
+                    is False
+                )
+                assert (
+                    await repo.mark_dead_letter(ev.event_id, 5, "err", lease_token=wrong_token)
+                    is False
+                )
+
+                claimed = await repo.claim_pending(
+                    now, 10, worker_id="w-guard", lease_duration=timedelta(seconds=30)
+                )
+                assert any(c.event.event_id == ev.event_id for c in claimed)
+                assert await repo.mark_published(ev.event_id, now, lease_token=wrong_token) is False
+                assert (
+                    await repo.mark_retry(
+                        ev.event_id,
+                        1,
+                        now + timedelta(seconds=2),
+                        "err",
+                        lease_token=wrong_token,
+                    )
+                    is False
+                )
+                assert (
+                    await repo.mark_dead_letter(ev.event_id, 5, "err", lease_token=wrong_token)
+                    is False
+                )
+        finally:
+            await w_eng.dispose()
+            await r_eng.dispose()
+
+    asyncio.run(_verify())

@@ -673,3 +673,42 @@ def test_ensure_partition_range_rejects_invalid_arguments_with_22023(
             await w_eng.dispose()
 
     asyncio.run(_run())
+
+
+@pytest.mark.parametrize(
+    ("ref_date", "months_ahead"),
+    [
+        (None, 3),
+        (date(2026, 1, 1), None),
+        (None, None),
+        (date(2026, 1, 1), -1),
+        (date(2026, 1, 1), 37),
+        (date(1989, 12, 31), 0),
+        (date(2101, 1, 1), 0),
+    ],
+)
+def test_ensure_monthly_partitions_rejects_invalid_arguments_with_22023(
+    partition_env: tuple[str, MemberLogins],
+    ref_date: date | None,
+    months_ahead: int | None,
+) -> None:
+    """AC-025 (F9): ensure_monthly_partitions rejects NULL, negative, >36, and out-of-range."""
+    _, logins = partition_env
+
+    async def _run() -> None:
+        w_eng = create_async_db_engine(logins.worker_url)
+        try:
+            with pytest.raises(DBAPIError) as exc_info:
+                async with w_eng.begin() as conn:
+                    await conn.execute(
+                        text(
+                            "SELECT system.ensure_monthly_partitions("
+                            "CAST(:ref_date AS date), CAST(:months_ahead AS integer))"
+                        ),
+                        {"ref_date": ref_date, "months_ahead": months_ahead},
+                    )
+            assert _sqlstate(exc_info.value) == "22023"
+        finally:
+            await w_eng.dispose()
+
+    asyncio.run(_run())
