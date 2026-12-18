@@ -1,0 +1,92 @@
+"""Unit tests for Settings validation, bootstrap startup, and no hardcoded secrets (T-023)."""
+
+from __future__ import annotations
+
+import asyncio
+import inspect
+from pathlib import Path
+
+import pytest
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from pydantic import ValidationError
+
+from options_copilot.bootstrap import settings as settings_module
+from options_copilot.bootstrap.api_app import create_app
+from options_copilot.bootstrap.settings import Settings
+from options_copilot.core.errors import MarketProfileValidationError
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+REAL_MARKETS_DIR = REPO_ROOT / "agentkit" / "project" / "config" / "markets"
+DUMMY_DB = "postgresql+asyncpg://user@localhost:5432/app"
+DUMMY_REDIS = "redis://localhost:6379/0"
+
+
+def test_default_timeouts_satisfy_ordering_invariant() -> None:
+    cfg = Settings(database_url=DUMMY_DB, redis_url=DUMMY_REDIS, markets_dir=REAL_MARKETS_DIR)
+    assert cfg.publish_timeout_seconds == 5.0
+    assert cfg.lock_timeout_seconds == 10.0
+    assert cfg.idle_in_transaction_session_timeout_seconds == 15.0
+    assert (
+        cfg.publish_timeout_seconds
+        < cfg.lock_timeout_seconds
+        < cfg.idle_in_transaction_session_timeout_seconds
+    )
+
+
+def test_invalid_timeout_ordering_raises_validation_error() -> None:
+    with pytest.raises(ValidationError, match="publish_timeout"):
+        Settings(
+            database_url=DUMMY_DB,
+            redis_url=DUMMY_REDIS,
+            publish_timeout_seconds=10.0,
+            lock_timeout_seconds=10.0,
+            idle_in_transaction_session_timeout_seconds=15.0,
+        )
+    with pytest.raises(ValidationError, match="lock_timeout"):
+        Settings(
+            database_url=DUMMY_DB,
+            redis_url=DUMMY_REDIS,
+            publish_timeout_seconds=5.0,
+            lock_timeout_seconds=15.0,
+            idle_in_transaction_session_timeout_seconds=15.0,
+        )
+    with pytest.raises(ValidationError, match="positive"):
+        Settings(
+            database_url=DUMMY_DB,
+            redis_url=DUMMY_REDIS,
+            publish_timeout_seconds=0.0,
+            lock_timeout_seconds=10.0,
+            idle_in_transaction_session_timeout_seconds=15.0,
+        )
+
+
+def test_no_hardcoded_secrets_or_default_urls(monkeypatch: pytest.MonkeyPatch) -> None:
+    for var in ("DATABASE_URL", "REDIS_URL"):
+        monkeypatch.delenv(var, raising=False)
+    with pytest.raises(ValidationError):
+        Settings()  # type: ignore[call-arg]
+
+    source = inspect.getsource(settings_module)
+    for forbidden in ("postgres:postgres", "password=", "pwd=", "secret=", "localhost:5432"):
+        assert forbidden not in source.lower()
+
+
+def test_invalid_app_env_raises_validation_error() -> None:
+    with pytest.raises(ValidationError):
+        Settings(database_url=DUMMY_DB, redis_url=DUMMY_REDIS, app_env="production")  # type: ignore[arg-type]
+
+
+def test_create_app_aborts_startup_on_invalid_markets_dir(tmp_path: Path) -> None:
+    missing_dir = tmp_path / "does_not_exist"
+    cfg = Settings(database_url=DUMMY_DB, redis_url=DUMMY_REDIS, markets_dir=missing_dir)
+    app = create_app(
+        cfg,
+        container_kwargs={"span_exporter": InMemorySpanExporter(), "set_global_otel": False},
+    )
+
+    async def _run() -> None:
+        async with app.router.lifespan_context(app):
+            pass
+
+    with pytest.raises(MarketProfileValidationError):
+        asyncio.run(_run())

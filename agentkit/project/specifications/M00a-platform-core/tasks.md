@@ -44,7 +44,7 @@ approved_at: "2026-12-17"
 | `T-020`  | [x]    | OpenAPI v1 contract (`contracts/openapi-v1.yaml`) & API Pydantic DTOs                 | `REQ-017`, `AC-014`                                                                             | `T-001`                                                                   | `[T-020]` |
 | `T-021`  | [x]    | `ListMarketsUseCase`, `GetMarketUseCase` & `ReadinessCheckUseCase`                | `REQ-006`, `REQ-017`, `REQ-019`, `AC-006`, `AC-014`                                       | `T-004`, `T-006`, `T-017`                                             | `[T-021]` |
 | `T-022`  | [x]    | FastAPI routers (`routes_health`, `routes_markets`) & `dependencies.py`           | `REQ-006`, `REQ-017`, `AC-006`, `AC-014`                                                    | `T-020`, `T-021`                                                        | `[T-022]` |
-| `T-023`  | [ ]    | Bootstrap composition root (`settings`, `container`, entrypoints)                   | `REQ-004`, `REQ-005`, `REQ-014`, `REQ-017`, `REQ-019`, `AC-004`, `AC-005`, `AC-011` | `T-006`, `T-007`, `T-016`, `T-017`, `T-018`, `T-019`, `T-022` |        |
+| `T-023`  | [x]    | Bootstrap composition root (`settings`, `container`, entrypoints)                   | `REQ-004`, `REQ-005`, `REQ-014`, `REQ-017`, `REQ-019`, `AC-004`, `AC-005`, `AC-011` | `T-006`, `T-007`, `T-016`, `T-017`, `T-018`, `T-019`, `T-022` | `[T-023]` |
 | `T-024`  | [ ]    | Integration & contract tests: markets API, health API & OpenAPI v1                      | `REQ-006`, `REQ-017`, `REQ-019`, `AC-006`, `AC-014`                                       | `T-023`                                                                   |        |
 | `T-025`  | [ ]    | Full synthetic market `xx` fitness test (contract #10) & quality gate                 | `REQ-002`, `REQ-003`, `AC-003`                                                                | `T-007b`, `T-023`, `T-024`                                            |        |
 
@@ -617,7 +617,7 @@ approved_at: "2026-12-17"
 
 ### `T-023`: Bootstrap composition root (`settings`, `container`, entrypoints)
 
-- **Status:** `[ ]`
+- **Status:** `[x]`
 - **Links:** `REQ-004`, `REQ-005`, `REQ-014`, `REQ-017`, `REQ-019`, `AC-004`, `AC-005`, `AC-011` (timeout invariant)
 - **Depends On:** `T-006`, `T-007`, `T-016`, `T-017`, `T-018`, `T-019`, `T-022`
 - **Scope (Files / Components):**
@@ -638,9 +638,9 @@ approved_at: "2026-12-17"
   - `bootstrap/` is the **only** package importing `options_copilot.adapters` (contract #8).
   - Add `correlation_id` middleware in `api_app.py` (reading/generating `X-Correlation-Id` and binding to `structlog` contextvars).
 - **Definition of Done:**
-  - [ ] Failing tests written first and verified red.
-  - [ ] `pytest tests/unit/test_settings_validation.py`, `ruff`, and `lint-imports` pass.
-  - [ ] Committed as `feat(bootstrap): add composition root, settings validation, and entrypoints [T-023]`.
+  - [x] Failing tests written first and verified red.
+  - [x] `pytest tests/unit/test_settings_validation.py`, `ruff`, and `lint-imports` pass.
+  - [x] Committed as `feat(bootstrap): add composition root, settings validation, and entrypoints [T-023]`.
 
 ### `T-024`: Integration & contract tests: markets API, health API & OpenAPI v1
 
