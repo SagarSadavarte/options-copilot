@@ -72,6 +72,9 @@ class _FakePartitionMaintainer:
     async def ensure_future_partitions(self, ref_date: date, months_ahead: int = 3) -> list[str]:
         return []
 
+    async def ensure_partition_range(self, start_date: date, end_date: date) -> list[str]:
+        return []
+
     async def count_future_partitions(
         self, table_schema: str, table_name: str, ref_date: date
     ) -> int:

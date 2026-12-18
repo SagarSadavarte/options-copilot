@@ -46,6 +46,18 @@ class PostgresPartitionMaintainer:
         created = result.scalar_one()
         return list(created or [])
 
+    async def ensure_partition_range(self, start_date: date, end_date: date) -> list[str]:
+        """Create monthly partitions across the inclusive ``start_date..end_date`` range."""
+        result = await self._session.execute(
+            text(
+                "SELECT system.ensure_partition_range("
+                "CAST(:start_date AS date), CAST(:end_date AS date))"
+            ),
+            {"start_date": start_date, "end_date": end_date},
+        )
+        created = result.scalar_one()
+        return [str(name) for name in (created or ())]
+
     async def count_future_partitions(
         self, table_schema: str, table_name: str, ref_date: date
     ) -> int:

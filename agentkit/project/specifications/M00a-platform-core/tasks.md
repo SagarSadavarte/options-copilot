@@ -51,7 +51,7 @@ approved_at: ""
 | `T-027`  | [x]    | M00a-R: OTel runtime wiring, `sync_engine`, metrics hooks & readiness/cleanup         | `REQ-017`, `AC-014` (`V-01`, `B-02`, `B-03`, `OP-01`)                                   | `T-026`                                                                   | `[T-027]`  |
 | `T-028`  | [x]    | M00a-R: Full regression, `verification-report.md` & `INDEX.md` sync                 | `AC-001`–`AC-016` (`D-01`, `D-02`)                                                         | `T-027`                                                                   | `[T-028]`  |
 | `T-029`  | [x]    | M00a-R2: Outbox reliability (lease-based claim, `F1/F2/F8/F10` & `0006` lease DDL)  | `AC-017`, `AC-018`, `AC-024`, `AC-026` (`F1`, `F2`, `F8`, `F10`)                    | `T-028`                                                                   | `[T-029]`  |
-| `T-030`  | [ ]    | M00a-R2: Historical partitions (`ensure_partition_range` & backfill tests, `F3`)    | `AC-019` (`F3`)                                                                                 | `T-029`                                                                   |              |
+| `T-030`  | [x]    | M00a-R2: Historical partitions (`ensure_partition_range` & backfill tests, `F3`)    | `AC-019` (`F3`)                                                                                 | `T-029`                                                                   | `[T-030]`  |
 | `T-031`  | [ ]    | M00a-R2: Lifecycle PIT reconstruction & UTC/cutoff validation (`F4`)                  | `AC-020` (`F4`)                                                                                 | `T-029`                                                                   |              |
 | `T-032`  | [ ]    | M00a-R2: Corporate action revisions (stable key & cancellation, `F5`)                 | `AC-021` (`F5`)                                                                                 | `T-031`                                                                   |              |
 | `T-033`  | [ ]    | M00a-R2: Database security (grants, default privs & `SECURITY DEFINER`, `F6/F7/F9`) | `AC-022`, `AC-023`, `AC-025` (`F6`, `F7`, `F9`)                                         | `T-029`                                                                   |              |
@@ -776,7 +776,7 @@ approved_at: ""
 
 ### `T-030`: M00a-R2 — Historical partitions (`F3`)
 
-- **Status:** `[ ]`
+- **Status:** `[x]`
 - **Links:** `AC-019` (`F3`)
 - **Depends On:** `T-029`
 - **Scope (Files / Components):**
@@ -784,9 +784,9 @@ approved_at: ""
   - `backend/src/options_copilot/adapters/persistence/partition_repo.py` (`PostgresPartitionMaintainer.ensure_partition_range`)
   - `backend/tests/integration/test_partition_maintenance.py` (historical range backfill, idempotency, row routing, `svc_api_login` denied)
 - **Definition of Done:**
-  - [ ] Failing tests written first covering `AC-019`.
-  - [ ] PostgreSQL 16 integration tests, `ruff`, `mypy --strict`, and `lint-imports` pass.
-  - [ ] Committed as `feat(persistence): add bounded historical partition range helper [T-030]`.
+  - [x] Failing tests written first covering `AC-019`.
+  - [x] PostgreSQL 16 integration tests, `ruff`, `mypy --strict`, and `lint-imports` pass.
+  - [x] Committed as `feat(persistence): add bounded historical partition range helper [T-030]`.
 
 ### `T-031`: M00a-R2 — Lifecycle PIT reconstruction (`F4`)
 

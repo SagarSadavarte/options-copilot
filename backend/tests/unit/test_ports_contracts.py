@@ -84,6 +84,7 @@ ASYNC_IO_METHODS: list[tuple[type[object], str]] = [
     (AuditLogRepository, "append"),
     (DedupeRepository, "try_record_processed"),
     (PartitionMaintainer, "ensure_future_partitions"),
+    (PartitionMaintainer, "ensure_partition_range"),
     (PartitionMaintainer, "count_future_partitions"),
     (UnitOfWork, "__aenter__"),
     (UnitOfWork, "__aexit__"),
@@ -315,6 +316,9 @@ class _FakeDedupeRepo:
 
 class _FakePartitionMaintainer:
     async def ensure_future_partitions(self, ref_date: date, months_ahead: int = 3) -> list[str]:
+        return []
+
+    async def ensure_partition_range(self, start_date: date, end_date: date) -> list[str]:
         return []
 
     async def count_future_partitions(
