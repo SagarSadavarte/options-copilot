@@ -412,3 +412,218 @@ def test_direct_modifications_to_lifecycle_history_are_denied(
         assert _sqlstate(del_exc.value) == "42501"
 
     asyncio.run(_verify())
+
+
+def test_lifecycle_pit_reconstruction_underlyings_and_contracts(
+    pit_env: tuple[str, MemberLogins, UUID, str],
+) -> None:
+    """AC-020: Full PIT lifecycle reconstruction across revisions without look-ahead leakage."""
+    from datetime import timedelta, timezone
+
+    from options_copilot.adapters.persistence.engine import (
+        create_async_db_engine,
+        create_session_factory,
+    )
+    from options_copilot.adapters.persistence.market_data_repo import PostgresMarketDataRepository
+    from options_copilot.adapters.persistence.uow import AsyncSqlAlchemyUnitOfWork
+    from options_copilot.core.canonical.enums import ContractStatus, UnderlyingStatus
+
+    _, logins, _, _ = pit_env
+    pred_id = uuid4()
+    u_id = uuid4()
+    u_never_updated = uuid4()
+    c_id = f"US:PIT:2026-06-19:C:100.0000:{uuid4().hex[:6]}"
+
+    t_init = datetime(2026, 1, 10, 14, 0, tzinfo=UTC)
+    t_upd1 = datetime(2026, 2, 10, 14, 0, tzinfo=UTC)
+    t_upd2 = datetime(2026, 3, 10, 14, 0, tzinfo=UTC)
+
+    async def _run() -> None:
+        # Seed predecessor + underlying with 2 lifecycle updates + never-updated underlying.
+        await _exec(
+            logins.worker_url,
+            "INSERT INTO shared.underlyings "
+            "(underlying_id, market_code, ticker, instrument_class, currency, status, "
+            "effective_start_date, known_at_ts_utc) "
+            "VALUES (:id, 'xx', :tk, 'equity', 'USD', 'active', '2020-01-01', :ts)",
+            {"id": pred_id, "tk": f"P{pred_id.hex[:4]}", "ts": t_init},
+        )
+        await _exec(
+            logins.worker_url,
+            "INSERT INTO shared.underlyings "
+            "(underlying_id, market_code, ticker, instrument_class, currency, status, "
+            "effective_start_date, known_at_ts_utc) "
+            "VALUES (:id, 'xx', :tk, 'equity', 'USD', 'active', '2025-01-01', :ts)",
+            {"id": u_id, "tk": f"U{u_id.hex[:4]}", "ts": t_init},
+        )
+        await _exec(
+            logins.worker_url,
+            "INSERT INTO shared.underlyings "
+            "(underlying_id, market_code, ticker, instrument_class, currency, status, "
+            "effective_start_date, known_at_ts_utc) "
+            "VALUES (:id, 'xx', :tk, 'equity', 'USD', 'active', '2025-01-01', :ts)",
+            {"id": u_never_updated, "tk": f"N{u_never_updated.hex[:4]}", "ts": t_upd1},
+        )
+        # Update 1: active -> renamed (sets predecessor_id)
+        await _exec(
+            logins.worker_url,
+            "UPDATE shared.underlyings "
+            "SET status = 'renamed', predecessor_id = :pred, known_at_ts_utc = :ts "
+            "WHERE underlying_id = :id",
+            {"id": u_id, "pred": pred_id, "ts": t_upd1},
+        )
+        # Update 2: renamed -> delisted (sets effective_end_date)
+        await _exec(
+            logins.worker_url,
+            "UPDATE shared.underlyings "
+            "SET status = 'delisted', effective_end_date = '2026-03-09', known_at_ts_utc = :ts "
+            "WHERE underlying_id = :id",
+            {"id": u_id, "ts": t_upd2},
+        )
+
+        # Seed option contract: active/standard -> adjusted/non-standard -> expired/non-standard.
+        await _exec(
+            logins.worker_url,
+            "INSERT INTO shared.option_contracts "
+            "(contract_id, underlying_id, market_code, option_type, strike, expiry_date, "
+            "exercise_style, settlement_type, settlement_timing, multiplier, status, "
+            "is_standard, known_at_ts_utc) "
+            "VALUES (:cid, :uid, 'xx', 'call', 100.0, '2026-06-19', 'american', 'physical', "
+            "'PM', 100.0, 'active', TRUE, :ts)",
+            {"cid": c_id, "uid": u_id, "ts": t_init},
+        )
+        await _exec(
+            logins.worker_url,
+            "UPDATE shared.option_contracts "
+            "SET status = 'adjusted', is_standard = FALSE, known_at_ts_utc = :ts "
+            "WHERE contract_id = :cid",
+            {"cid": c_id, "ts": t_upd1},
+        )
+        await _exec(
+            logins.worker_url,
+            "UPDATE shared.option_contracts "
+            "SET status = 'expired', known_at_ts_utc = :ts "
+            "WHERE contract_id = :cid",
+            {"cid": c_id, "ts": t_upd2},
+        )
+
+        api_eng = create_async_db_engine(logins.api_url)
+        factory = create_session_factory(api_eng)
+        try:
+            async with AsyncSqlAlchemyUnitOfWork(factory) as uow:
+                repo = PostgresMarketDataRepository(uow.session)
+
+                # Missing entity returns None.
+                assert await repo.get_underlying_as_of(uuid4(), t_upd2) is None
+                assert await repo.get_contract_as_of("US:NONE:2026-01-01:C:1.0000", t_upd2) is None
+
+                # Before initial known_at -> None (both updated and never-updated entities).
+                assert await repo.get_underlying_as_of(u_id, t_init - timedelta(seconds=1)) is None
+                assert (
+                    await repo.get_underlying_as_of(u_never_updated, t_upd1 - timedelta(seconds=1))
+                    is None
+                )
+                assert await repo.get_contract_as_of(c_id, t_init - timedelta(seconds=1)) is None
+
+                # Never-updated entity at/after initial known_at -> base row.
+                nu = await repo.get_underlying_as_of(u_never_updated, t_upd1)
+                assert nu is not None and nu.status is UnderlyingStatus.ACTIVE
+
+                # Before first update (exact t_init and strictly before t_upd1).
+                for cutoff in (t_init, t_upd1 - timedelta(seconds=1)):
+                    u = await repo.get_underlying_as_of(u_id, cutoff)
+                    assert u is not None
+                    assert u.status is UnderlyingStatus.ACTIVE
+                    assert u.predecessor_id is None
+                    assert u.effective_end_date is None
+                    assert u.known_at_ts_utc == t_init
+
+                    c = await repo.get_contract_as_of(c_id, cutoff)
+                    assert c is not None
+                    assert c.status is ContractStatus.ACTIVE
+                    assert c.is_standard is True
+                    assert c.known_at_ts_utc == t_init
+
+                # Between updates (exact t_upd1 and strictly before t_upd2).
+                for cutoff in (t_upd1, t_upd2 - timedelta(seconds=1)):
+                    u = await repo.get_underlying_as_of(u_id, cutoff)
+                    assert u is not None
+                    assert u.status is UnderlyingStatus.RENAMED
+                    assert u.predecessor_id == pred_id
+                    assert u.effective_end_date is None
+                    assert u.known_at_ts_utc == t_upd1
+
+                    c = await repo.get_contract_as_of(c_id, cutoff)
+                    assert c is not None
+                    assert c.status is ContractStatus.ADJUSTED
+                    assert c.is_standard is False
+                    assert c.known_at_ts_utc == t_upd1
+
+                # At / after latest update.
+                for cutoff in (t_upd2, t_upd2 + timedelta(days=30)):
+                    u = await repo.get_underlying_as_of(u_id, cutoff)
+                    assert u is not None
+                    assert u.status is UnderlyingStatus.DELISTED
+                    assert u.predecessor_id == pred_id
+                    assert u.effective_end_date == date(2026, 3, 9)
+                    assert u.known_at_ts_utc == t_upd2
+
+                    c = await repo.get_contract_as_of(c_id, cutoff)
+                    assert c is not None
+                    assert c.status is ContractStatus.EXPIRED
+                    assert c.is_standard is False
+                    assert c.known_at_ts_utc == t_upd2
+
+                # Non-UTC session timezone & non-UTC aware cutoff still return UTC models.
+                await uow.session.execute(text("SET LOCAL TIME ZONE 'America/New_York'"))
+                est = timezone(timedelta(hours=-5))
+                u_ny = await repo.get_underlying_as_of(u_id, t_upd1.astimezone(est))
+                assert u_ny is not None
+                assert u_ny.known_at_ts_utc.utcoffset() == timedelta(0)
+                c_ny = await repo.get_contract_as_of(c_id, t_upd1.astimezone(est))
+                assert c_ny is not None
+                assert c_ny.known_at_ts_utc.utcoffset() == timedelta(0)
+
+                # Naive cutoff raises ValueError on all get_*_as_of methods.
+                naive = datetime(2026, 2, 10, 14, 0)
+                with pytest.raises(ValueError, match="timezone"):
+                    await repo.get_underlying_as_of(u_id, naive)
+                with pytest.raises(ValueError, match="timezone"):
+                    await repo.get_contract_as_of(c_id, naive)
+                with pytest.raises(ValueError, match="timezone"):
+                    await repo.get_chain_snapshots_as_of("xx", AS_OF, naive)
+                with pytest.raises(ValueError, match="timezone"):
+                    await repo.get_corporate_events_as_of(u_id, AS_OF, AS_OF, naive)
+                with pytest.raises(ValueError, match="timezone"):
+                    await repo.get_dividends_as_of(u_id, AS_OF, AS_OF, naive)
+                with pytest.raises(ValueError, match="timezone"):
+                    await repo.get_corporate_actions_as_of(u_id, AS_OF, AS_OF, naive)
+                with pytest.raises(ValueError, match="timezone"):
+                    await repo.get_risk_free_curve_as_of("xx", AS_OF, naive)
+
+                # start_date > end_date raises ValueError.
+                d_hi = date(2026, 6, 20)
+                d_lo = date(2026, 6, 10)
+                with pytest.raises(ValueError, match="start_date"):
+                    await repo.get_corporate_events_as_of(u_id, d_hi, d_lo, t_upd2)
+                with pytest.raises(ValueError, match="start_date"):
+                    await repo.get_dividends_as_of(u_id, d_hi, d_lo, t_upd2)
+                with pytest.raises(ValueError, match="start_date"):
+                    await repo.get_corporate_actions_as_of(u_id, d_hi, d_lo, t_upd2)
+        finally:
+            await api_eng.dispose()
+
+        # Invalid effective_end_date < effective_start_date rejected with SQLSTATE 23514.
+        with pytest.raises(IntegrityError) as bad_eff:
+            await _exec(
+                logins.worker_url,
+                "INSERT INTO shared.underlyings "
+                "(underlying_id, market_code, ticker, instrument_class, currency, status, "
+                "effective_start_date, effective_end_date, known_at_ts_utc) "
+                "VALUES (:id, 'xx', :tk, 'equity', 'USD', 'delisted', "
+                "'2026-05-01', '2026-04-30', :ts)",
+                {"id": uuid4(), "tk": f"B{uuid4().hex[:4]}", "ts": t_init},
+            )
+        assert _sqlstate(bad_eff.value) == "23514"
+
+    asyncio.run(_run())

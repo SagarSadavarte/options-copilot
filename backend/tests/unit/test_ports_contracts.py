@@ -66,7 +66,9 @@ ASYNC_IO_METHODS: list[tuple[type[object], str]] = [
     (MarketDataAdapter, "get_corporate_actions"),
     (MarketDataAdapter, "get_dividends"),
     (MarketDataRepository, "insert_underlying"),
+    (MarketDataRepository, "get_underlying_as_of"),
     (MarketDataRepository, "insert_contract"),
+    (MarketDataRepository, "get_contract_as_of"),
     (MarketDataRepository, "append_chain_snapshots"),
     (MarketDataRepository, "get_chain_snapshots_as_of"),
     (MarketDataRepository, "get_corporate_events_as_of"),
@@ -225,7 +227,15 @@ class _FakeMarketDataRepo:
     async def insert_underlying(self, underlying: Underlying) -> None:
         return None
 
+    async def get_underlying_as_of(
+        self, underlying_id: UUID, cutoff: datetime
+    ) -> Underlying | None:
+        return None
+
     async def insert_contract(self, contract: OptionContract) -> None:
+        return None
+
+    async def get_contract_as_of(self, contract_id: str, cutoff: datetime) -> OptionContract | None:
         return None
 
     async def append_chain_snapshots(self, snapshots: Sequence[ChainSnapshot]) -> None:

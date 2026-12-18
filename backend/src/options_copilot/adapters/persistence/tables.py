@@ -35,6 +35,22 @@ underlyings_table = Table(
     schema="shared",
 )
 
+underlyings_lifecycle_history_table = Table(
+    "underlyings_lifecycle_history",
+    metadata,
+    Column("history_id", UUID(as_uuid=True), primary_key=True),
+    Column("underlying_id", UUID(as_uuid=True), nullable=False),
+    Column("old_status", Text, nullable=False),
+    Column("new_status", Text, nullable=False),
+    Column("old_effective_end", Date, nullable=True),
+    Column("new_effective_end", Date, nullable=True),
+    Column("old_predecessor_id", UUID(as_uuid=True), nullable=True),
+    Column("new_predecessor_id", UUID(as_uuid=True), nullable=True),
+    Column("old_known_at_ts_utc", DateTime(timezone=True), nullable=False),
+    Column("new_known_at_ts_utc", DateTime(timezone=True), nullable=False),
+    schema="shared",
+)
+
 option_contracts_table = Table(
     "option_contracts",
     metadata,
@@ -51,6 +67,20 @@ option_contracts_table = Table(
     Column("status", Text, nullable=False),
     Column("is_standard", Boolean, nullable=False),
     Column("known_at_ts_utc", DateTime(timezone=True), nullable=False),
+    schema="shared",
+)
+
+option_contracts_lifecycle_history_table = Table(
+    "option_contracts_lifecycle_history",
+    metadata,
+    Column("history_id", UUID(as_uuid=True), primary_key=True),
+    Column("contract_id", Text, nullable=False),
+    Column("old_status", Text, nullable=False),
+    Column("new_status", Text, nullable=False),
+    Column("old_is_standard", Boolean, nullable=False),
+    Column("new_is_standard", Boolean, nullable=False),
+    Column("old_known_at_ts_utc", DateTime(timezone=True), nullable=False),
+    Column("new_known_at_ts_utc", DateTime(timezone=True), nullable=False),
     schema="shared",
 )
 
