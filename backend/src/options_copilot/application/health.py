@@ -41,6 +41,7 @@ class ReadinessCheckUseCase[TUow: UnitOfWork]:
         clock: Clock,
         profiles_loaded: bool = True,
         min_future_partitions: int = 2,
+        on_check_error: Callable[[str, Exception], None] | None = None,
     ) -> None:
         self._uow_factory = uow_factory
         self._market_data_repo_factory = market_data_repo_factory
@@ -50,6 +51,15 @@ class ReadinessCheckUseCase[TUow: UnitOfWork]:
         self._clock = clock
         self._profiles_loaded = profiles_loaded
         self._min_future_partitions = min_future_partitions
+        self._on_check_error = on_check_error
+
+    def _report_error(self, dependency: str, exc: Exception) -> None:
+        if self._on_check_error is None:
+            return
+        try:
+            self._on_check_error(dependency, exc)
+        except Exception:
+            return
 
     async def execute(self) -> ReadinessResult:
         database_ok = await self._check_database()
@@ -74,13 +84,15 @@ class ReadinessCheckUseCase[TUow: UnitOfWork]:
             async with self._uow_factory() as uow:
                 repo = self._market_data_repo_factory(uow)
                 return bool(await repo.ping())
-        except Exception:
+        except Exception as exc:
+            self._report_error("database", exc)
             return False
 
     async def _check_redis(self) -> bool:
         try:
             return bool(await self._cache.ping())
-        except Exception:
+        except Exception as exc:
+            self._report_error("redis", exc)
             return False
 
     async def _check_partitions(self) -> bool:
@@ -96,5 +108,6 @@ class ReadinessCheckUseCase[TUow: UnitOfWork]:
                     chain_count >= self._min_future_partitions
                     and audit_count >= self._min_future_partitions
                 )
-        except Exception:
+        except Exception as exc:
+            self._report_error("partitions", exc)
             return False

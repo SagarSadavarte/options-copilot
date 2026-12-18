@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 
 import structlog
 
@@ -11,9 +12,14 @@ from options_copilot.bootstrap.container import build_container
 from options_copilot.bootstrap.settings import Settings
 
 
-async def run_relay(settings: Settings, *, max_cycles: int | None = None) -> None:
+async def run_relay(
+    settings: Settings,
+    *,
+    max_cycles: int | None = None,
+    set_global_otel: bool = False,
+) -> None:
     """Poll the transactional outbox until cancelled or ``max_cycles`` completes."""
-    container = build_container(settings)
+    container = build_container(settings, set_global_otel=set_global_otel)
     log = structlog.get_logger("options_copilot.relay")
     cycles = 0
     try:
@@ -36,7 +42,8 @@ async def run_relay(settings: Settings, *, max_cycles: int | None = None) -> Non
 
 
 def main() -> None:
-    asyncio.run(run_relay(Settings()))  # type: ignore[call-arg]
+    os.environ.setdefault("SERVICE_NAME", "options-copilot-outbox-relay")
+    asyncio.run(run_relay(Settings(), set_global_otel=True))  # type: ignore[call-arg]
 
 
 if __name__ == "__main__":

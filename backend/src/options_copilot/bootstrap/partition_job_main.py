@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 
 import structlog
 
@@ -10,9 +11,13 @@ from options_copilot.bootstrap.container import build_container
 from options_copilot.bootstrap.settings import Settings
 
 
-async def run_partition_job(settings: Settings) -> list[str]:
+async def run_partition_job(
+    settings: Settings,
+    *,
+    set_global_otel: bool = False,
+) -> list[str]:
     """Ensure current + future monthly partitions exist, then shut down cleanly."""
-    container = build_container(settings)
+    container = build_container(settings, set_global_otel=set_global_otel)
     log = structlog.get_logger("options_copilot.partition_job")
     try:
         created = await container.partition_maintenance.execute()
@@ -23,7 +28,8 @@ async def run_partition_job(settings: Settings) -> list[str]:
 
 
 def main() -> None:
-    asyncio.run(run_partition_job(Settings()))  # type: ignore[call-arg]
+    os.environ.setdefault("SERVICE_NAME", "options-copilot-partition-job")
+    asyncio.run(run_partition_job(Settings(), set_global_otel=True))  # type: ignore[call-arg]
 
 
 if __name__ == "__main__":

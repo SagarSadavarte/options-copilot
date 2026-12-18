@@ -1,11 +1,13 @@
-"""OpenTelemetry SDK setup, metrics helpers, and redacted structlog JSON logging (T-019)."""
+"""OpenTelemetry SDK setup, metrics helpers, and redacted structlog JSON logging (T-019, T-027)."""
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Mapping, MutableMapping
 from contextvars import ContextVar, Token
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
+from weakref import WeakSet
 
 import structlog
 from opentelemetry import metrics, trace
@@ -24,6 +26,11 @@ SENSITIVE_KEYS: frozenset[str] = frozenset(
 _SENSITIVE_SUFFIXES: tuple[str, ...] = ("_token", "_secret", "_password", "_api_key")
 
 _correlation_id_var: ContextVar[str | None] = ContextVar("correlation_id", default=None)
+
+_otel_lock = threading.Lock()
+_global_providers_initialized = False
+_instrumented_engines: WeakSet[Any] = WeakSet()
+_redis_instrument_refcount = 0
 
 
 def set_correlation_id(correlation_id: str | None) -> Token[str | None]:
@@ -116,17 +123,82 @@ def create_platform_metrics(meter: Meter) -> PlatformMetrics:
     )
 
 
-@dataclass(frozen=True, slots=True)
+def instrument_fastapi_app(
+    app: Any,
+    *,
+    tracer_provider: TracerProvider | None = None,
+    meter_provider: MeterProvider | None = None,
+) -> None:
+    """Instrument a FastAPI app once before lifespan starts (no duplicate middleware)."""
+    if getattr(app.state, "_otel_instrumented", False):
+        return
+    from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+
+    kwargs: dict[str, Any] = {}
+    if tracer_provider is not None:
+        kwargs["tracer_provider"] = tracer_provider
+    if meter_provider is not None:
+        kwargs["meter_provider"] = meter_provider
+    FastAPIInstrumentor.instrument_app(app, **kwargs)
+    app.state._otel_instrumented = True
+
+
+@dataclass(slots=True)
 class ObservabilityHandle:
-    """Active OpenTelemetry providers and metric instruments returned by setup."""
+    """Active OpenTelemetry providers, metrics, and owned instrumentation registrations."""
 
     tracer_provider: TracerProvider
     meter_provider: MeterProvider
     metrics: PlatformMetrics
+    _owned_sync_engine: Any | None = field(default=None, repr=False)
+    _owns_redis_instrument: bool = field(default=False, repr=False)
+    _closed: bool = field(default=False, repr=False)
 
     def shutdown(self) -> None:
-        self.tracer_provider.shutdown()
-        self.meter_provider.shutdown()
+        """Best-effort uninstrument owned registrations and shut down providers."""
+        if self._closed:
+            return
+        self._closed = True
+        log = structlog.get_logger("options_copilot.observability")
+
+        if self._owned_sync_engine is not None:
+            target = self._owned_sync_engine
+            self._owned_sync_engine = None
+            with _otel_lock:
+                if target in _instrumented_engines:
+                    try:
+                        from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
+
+                        SQLAlchemyInstrumentor().uninstrument(engine=target)
+                    except Exception as exc:
+                        log.warning("otel_sqlalchemy_uninstrument_error", error=type(exc).__name__)
+                    finally:
+                        _instrumented_engines.discard(target)
+
+        if self._owns_redis_instrument:
+            self._owns_redis_instrument = False
+            global _redis_instrument_refcount
+            with _otel_lock:
+                if _redis_instrument_refcount > 0:
+                    _redis_instrument_refcount -= 1
+                    if _redis_instrument_refcount == 0:
+                        try:
+                            from opentelemetry.instrumentation.redis import RedisInstrumentor
+
+                            RedisInstrumentor().uninstrument()
+                        except Exception as exc:
+                            log.warning("otel_redis_uninstrument_error", error=type(exc).__name__)
+
+        for label, provider in (
+            ("tracer_provider", self.tracer_provider),
+            ("meter_provider", self.meter_provider),
+        ):
+            try:
+                provider.shutdown()
+            except Exception as exc:
+                log.warning(
+                    "otel_provider_shutdown_error", provider=label, error=type(exc).__name__
+                )
 
 
 def _make_context_processor(service_name: str, app_env: str) -> Any:
@@ -161,19 +233,43 @@ def _apply_auto_instrumentation(
     fastapi_app: Any | None,
     sqlalchemy_engine: Any | None,
     instrument_redis: bool,
-) -> None:
+    tracer_provider: TracerProvider,
+    meter_provider: MeterProvider,
+) -> tuple[Any | None, bool]:
+    owned_sync_engine: Any | None = None
+    owns_redis = False
+
     if fastapi_app is not None:
-        from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+        instrument_fastapi_app(
+            fastapi_app,
+            tracer_provider=tracer_provider,
+            meter_provider=meter_provider,
+        )
 
-        FastAPIInstrumentor.instrument_app(fastapi_app)
     if sqlalchemy_engine is not None:
-        from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
+        target = getattr(sqlalchemy_engine, "sync_engine", sqlalchemy_engine)
+        with _otel_lock:
+            if target not in _instrumented_engines:
+                from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
 
-        SQLAlchemyInstrumentor().instrument(engine=sqlalchemy_engine)
+                SQLAlchemyInstrumentor().instrument(
+                    engine=target,
+                    tracer_provider=tracer_provider,
+                )
+                _instrumented_engines.add(target)
+                owned_sync_engine = target
+
     if instrument_redis:
-        from opentelemetry.instrumentation.redis import RedisInstrumentor
+        global _redis_instrument_refcount
+        with _otel_lock:
+            if _redis_instrument_refcount == 0:
+                from opentelemetry.instrumentation.redis import RedisInstrumentor
 
-        RedisInstrumentor().instrument()
+                RedisInstrumentor().instrument(tracer_provider=tracer_provider)
+            _redis_instrument_refcount += 1
+            owns_redis = True
+
+    return owned_sync_engine, owns_redis
 
 
 def configure_observability(
@@ -184,7 +280,7 @@ def configure_observability(
     otlp_endpoint: str | None = None,
     span_exporter: SpanExporter | None = None,
     metric_reader: MetricReader | None = None,
-    set_global_providers: bool = True,
+    set_global_providers: bool = False,
     fastapi_app: Any | None = None,
     sqlalchemy_engine: Any | None = None,
     instrument_redis: bool = False,
@@ -192,8 +288,9 @@ def configure_observability(
 ) -> ObservabilityHandle:
     """Configure OTel tracing/metrics and redacted structlog JSON logging.
 
-    In tests, pass ``span_exporter=InMemorySpanExporter()`` and omit ``otlp_endpoint``
-    so zero network OTLP calls are attempted.
+    OTLP exporters are lazily imported and attached ONLY when ``otlp_endpoint`` is non-empty
+    and no test ``span_exporter`` / ``metric_reader`` is supplied (zero network calls otherwise).
+    Global provider registration is guarded so it happens at most once per process.
     """
     resource = Resource.create(
         {
@@ -224,13 +321,19 @@ def configure_observability(
     meter_provider = MeterProvider(resource=resource, metric_readers=readers)
 
     if set_global_providers:
-        trace.set_tracer_provider(tracer_provider)
-        metrics.set_meter_provider(meter_provider)
+        global _global_providers_initialized
+        with _otel_lock:
+            if not _global_providers_initialized:
+                trace.set_tracer_provider(tracer_provider)
+                metrics.set_meter_provider(meter_provider)
+                _global_providers_initialized = True
 
-    _apply_auto_instrumentation(
+    owned_sync_engine, owns_redis = _apply_auto_instrumentation(
         fastapi_app=fastapi_app,
         sqlalchemy_engine=sqlalchemy_engine,
         instrument_redis=instrument_redis,
+        tracer_provider=tracer_provider,
+        meter_provider=meter_provider,
     )
 
     structlog.configure(
@@ -253,4 +356,6 @@ def configure_observability(
         tracer_provider=tracer_provider,
         meter_provider=meter_provider,
         metrics=create_platform_metrics(meter),
+        _owned_sync_engine=owned_sync_engine,
+        _owns_redis_instrument=owns_redis,
     )

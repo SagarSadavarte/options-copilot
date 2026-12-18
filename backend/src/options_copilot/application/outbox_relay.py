@@ -124,6 +124,7 @@ class OutboxRelayService[TUow: UnitOfWork]:
         idle_in_transaction_session_timeout_seconds: float = 15.0,
         jitter_fn: Callable[[float, float], float] = random.uniform,
         id_factory: Callable[[], UUID] = uuid4,
+        on_metric: Callable[[str, float], None] | None = None,
     ) -> None:
         if batch_size < 1:
             raise ValueError("batch_size must be >= 1")
@@ -155,6 +156,11 @@ class OutboxRelayService[TUow: UnitOfWork]:
         self._publish_timeout_seconds = publish_timeout_seconds
         self._jitter_fn = jitter_fn
         self._id_factory = id_factory
+        self._on_metric = on_metric
+
+    def _emit_metric(self, name: str, value: float) -> None:
+        if self._on_metric is not None:
+            self._on_metric(name, value)
 
     async def poll_once(self) -> int:
         """Execute one claim-publish-update cycle in a single unit of work.
@@ -168,6 +174,7 @@ class OutboxRelayService[TUow: UnitOfWork]:
             events = await outbox_repo.claim_pending(now_utc, self._batch_size)
             if not events:
                 return 0
+            self._emit_metric("claimed", len(events))
 
             for event in events:
                 await self._process_event(event, now_utc, outbox_repo, audit_repo)
@@ -196,6 +203,7 @@ class OutboxRelayService[TUow: UnitOfWork]:
                 await outbox_repo.mark_retry(
                     event.event_id, next_attempts, next_attempt_at, last_error
                 )
+                self._emit_metric("retried", 1)
             else:
                 await outbox_repo.mark_dead_letter(event.event_id, next_attempts, last_error)
                 entry = AuditEntry(
@@ -215,6 +223,10 @@ class OutboxRelayService[TUow: UnitOfWork]:
                     },
                 )
                 await audit_repo.append(entry)
+                self._emit_metric("dead_lettered", 1)
             return
 
         await outbox_repo.mark_published(event.event_id, now_utc)
+        self._emit_metric("published", 1)
+        lag = max(0.0, (now_utc - event.occurred_at_utc).total_seconds())
+        self._emit_metric("lag_seconds", lag)

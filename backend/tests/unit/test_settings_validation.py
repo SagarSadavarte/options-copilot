@@ -141,3 +141,52 @@ def test_create_app_aborts_startup_on_invalid_markets_dir(tmp_path: Path) -> Non
 
     with pytest.raises(MarketProfileValidationError):
         asyncio.run(_run())
+
+
+def test_container_shutdown_is_best_effort_on_fault() -> None:
+    import dataclasses
+
+    from options_copilot.bootstrap.container import build_container
+
+    cfg = Settings(database_url=DUMMY_DB, redis_url=DUMMY_REDIS, markets_dir=REAL_MARKETS_DIR)
+    container = build_container(
+        cfg,
+        span_exporter=InMemorySpanExporter(),
+        set_global_otel=False,
+        instrument_sqlalchemy=False,
+        instrument_redis=False,
+    )
+    closed = {"redis": False, "otel": False}
+    orig_engine = container.engine
+    orig_redis = container.redis_client
+    orig_otel = container.observability
+
+    class _FailingEngine:
+        async def dispose(self) -> None:
+            raise RuntimeError("dispose failed")
+
+    class _TrackingRedis:
+        async def aclose(self) -> None:
+            closed["redis"] = True
+            await orig_redis.aclose()
+
+    class _TrackingOtel:
+        def shutdown(self) -> None:
+            closed["otel"] = True
+            orig_otel.shutdown()
+
+    faulty = dataclasses.replace(
+        container,
+        engine=_FailingEngine(),  # type: ignore[arg-type]
+        redis_client=_TrackingRedis(),  # type: ignore[arg-type]
+        observability=_TrackingOtel(),  # type: ignore[arg-type]
+    )
+
+    async def _run() -> None:
+        try:
+            await faulty.shutdown()
+        finally:
+            await orig_engine.dispose()
+
+    asyncio.run(_run())
+    assert closed == {"redis": True, "otel": True}

@@ -1,7 +1,8 @@
-"""Composition root wiring concrete adapters to core ports and use cases (T-023)."""
+"""Composition root wiring concrete adapters to core ports and use cases (T-023, T-027)."""
 
 from __future__ import annotations
 
+import contextlib
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -54,21 +55,14 @@ from options_copilot.core.ports.messaging import EventPublisher
 
 
 class _SanitizedReadinessWrapper:
-    """Logs sanitized internal diagnostics when readiness checks fail (T-021 observation)."""
+    """Logs sanitized internal diagnostics when readiness checks fail (T-021, B-03)."""
 
     def __init__(self, inner: ReadinessCheckUseCase[AsyncSqlAlchemyUnitOfWork]) -> None:
         self._inner = inner
         self._log = structlog.get_logger("options_copilot.readiness")
 
     async def execute(self) -> ReadinessResult:
-        try:
-            result = await self._inner.execute()
-        except Exception as exc:
-            self._log.warning(
-                "readiness_check_error",
-                error=sanitize_error(f"{type(exc).__name__}: {exc}"),
-            )
-            raise
+        result = await self._inner.execute()
         if not result.ready:
             self._log.warning(
                 "readiness_check_failed",
@@ -109,10 +103,45 @@ class Container:
         return PostgresDedupeRepository(session)
 
     async def shutdown(self) -> None:
-        """Cleanly dispose database, Redis, and OpenTelemetry resources."""
-        await self.engine.dispose()
-        await self.redis_client.aclose()
-        self.observability.shutdown()
+        """Best-effort disposal of DB, Redis, and OpenTelemetry resources (OP-01)."""
+        log = structlog.get_logger("options_copilot.container")
+        try:
+            await self.engine.dispose()
+        except Exception as exc:
+            log.warning(
+                "container_shutdown_error",
+                resource="database_engine",
+                error=sanitize_error(f"{type(exc).__name__}: {exc}"),
+            )
+        try:
+            await self.redis_client.aclose()
+        except Exception as exc:
+            log.warning(
+                "container_shutdown_error",
+                resource="redis_client",
+                error=sanitize_error(f"{type(exc).__name__}: {exc}"),
+            )
+        try:
+            self.observability.shutdown()
+        except Exception as exc:
+            log.warning(
+                "container_shutdown_error",
+                resource="observability",
+                error=sanitize_error(f"{type(exc).__name__}: {exc}"),
+            )
+
+
+def _unwind_partial_build(
+    *,
+    engine: AsyncEngine | None,
+    observability: ObservabilityHandle | None,
+) -> None:
+    if observability is not None:
+        with contextlib.suppress(Exception):
+            observability.shutdown()
+    if engine is not None:
+        with contextlib.suppress(Exception):
+            engine.sync_engine.dispose()
 
 
 def build_container(
@@ -125,7 +154,8 @@ def build_container(
     metric_reader: MetricReader | None = None,
     set_global_otel: bool = False,
     fastapi_app: Any | None = None,
-    instrument_redis: bool = False,
+    instrument_sqlalchemy: bool = True,
+    instrument_redis: bool = True,
 ) -> Container:
     """Load market profiles, initialize dependencies, and wire all use cases."""
     registry = MarketProfileLoader.load_all(settings.markets_dir)
@@ -145,29 +175,36 @@ def build_container(
     if market_adapters:
         adapter_map.update(market_adapters)
 
-    engine = create_async_db_engine(
-        settings.database_url,
-        pool_size=settings.db_pool_size,
-        max_overflow=settings.db_max_overflow,
-    )
-    session_factory = create_session_factory(engine)
-    redis_client = Redis.from_url(settings.redis_url)
-    cache = RedisCache(redis_client, key_prefix=settings.redis_key_prefix)
-    rate_limiter = RedisRateLimiter(
-        redis_client, resolved_clock, key_prefix=settings.redis_key_prefix
-    )
+    engine: AsyncEngine | None = None
+    observability: ObservabilityHandle | None = None
+    try:
+        engine = create_async_db_engine(
+            settings.database_url,
+            pool_size=settings.db_pool_size,
+            max_overflow=settings.db_max_overflow,
+        )
+        session_factory = create_session_factory(engine)
+        redis_client = Redis.from_url(settings.redis_url)
+        cache = RedisCache(redis_client, key_prefix=settings.redis_key_prefix)
+        rate_limiter = RedisRateLimiter(
+            redis_client, resolved_clock, key_prefix=settings.redis_key_prefix
+        )
 
-    observability = configure_observability(
-        service_name=settings.service_name,
-        service_version=settings.app_version,
-        app_env=settings.app_env.value,
-        otlp_endpoint=settings.otlp_endpoint,
-        span_exporter=span_exporter,
-        metric_reader=metric_reader,
-        set_global_providers=set_global_otel,
-        fastapi_app=fastapi_app,
-        instrument_redis=instrument_redis,
-    )
+        observability = configure_observability(
+            service_name=settings.service_name,
+            service_version=settings.app_version,
+            app_env=settings.app_env.value,
+            otlp_endpoint=settings.otlp_endpoint,
+            span_exporter=span_exporter,
+            metric_reader=metric_reader,
+            set_global_providers=set_global_otel,
+            fastapi_app=fastapi_app,
+            sqlalchemy_engine=engine if instrument_sqlalchemy else None,
+            instrument_redis=instrument_redis,
+        )
+    except BaseException:
+        _unwind_partial_build(engine=engine, observability=observability)
+        raise
 
     def _uow_factory() -> AsyncSqlAlchemyUnitOfWork:
         return AsyncSqlAlchemyUnitOfWork(session_factory)
@@ -180,6 +217,16 @@ def build_container(
             idle_in_transaction_session_timeout_ms=settings.idle_in_transaction_session_timeout_ms,
         )
 
+    readiness_log = structlog.get_logger("options_copilot.readiness")
+
+    def _on_readiness_error(dependency: str, exc: Exception) -> None:
+        readiness_log.warning(
+            "readiness_dependency_error",
+            dependency=dependency,
+            error_type=type(exc).__name__,
+            error=sanitize_error(str(exc)),
+        )
+
     readiness_inner = ReadinessCheckUseCase(
         uow_factory=_uow_factory,
         market_data_repo_factory=lambda uow: PostgresMarketDataRepository(uow.session),
@@ -189,7 +236,25 @@ def build_container(
         clock=resolved_clock,
         profiles_loaded=len(registry) > 0,
         min_future_partitions=settings.min_future_partitions,
+        on_check_error=_on_readiness_error,
     )
+
+    otel_metrics = observability.metrics
+
+    def _on_outbox_metric(name: str, value: float) -> None:
+        if name == "claimed":
+            otel_metrics.outbox_events_claimed.add(int(value))
+        elif name == "published":
+            otel_metrics.outbox_events_published.add(int(value))
+        elif name == "retried":
+            otel_metrics.outbox_events_retried.add(int(value))
+        elif name == "dead_lettered":
+            otel_metrics.outbox_events_dead_lettered.add(int(value))
+        elif name == "lag_seconds":
+            otel_metrics.outbox_lag_seconds.record(float(value))
+
+    def _on_partition_count(table_name: str, count: int) -> None:
+        otel_metrics.partitions_future_months.set(count, {"table": table_name})
 
     publisher: EventPublisher = (
         event_publisher if event_publisher is not None else NoopEventPublisher()
@@ -207,6 +272,7 @@ def build_container(
         idle_in_transaction_session_timeout_seconds=(
             settings.idle_in_transaction_session_timeout_seconds
         ),
+        on_metric=_on_outbox_metric,
     )
 
     return Container(
@@ -229,6 +295,7 @@ def build_container(
             maintainer_factory=lambda uow: PostgresPartitionMaintainer(uow.session),
             clock=resolved_clock,
             months_ahead=settings.partition_months_ahead,
+            on_partition_count=_on_partition_count,
         ),
         outbox_relay=outbox_relay,
     )

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
 from typing import Any
@@ -10,7 +11,11 @@ from uuid import uuid4
 import structlog
 from fastapi import FastAPI, Request, Response
 
-from options_copilot.adapters.observability.otel import reset_correlation_id, set_correlation_id
+from options_copilot.adapters.observability.otel import (
+    instrument_fastapi_app,
+    reset_correlation_id,
+    set_correlation_id,
+)
 from options_copilot.api.dependencies import (
     get_get_market_use_case,
     get_list_markets_use_case,
@@ -26,10 +31,13 @@ def create_app(
     settings: Settings | None = None,
     *,
     container_kwargs: Mapping[str, Any] | None = None,
-    instrument_fastapi: bool = False,
+    instrument_fastapi: bool = True,
 ) -> FastAPI:
     """Create a configured FastAPI application whose lifespan owns the DI container."""
     extra_kwargs = dict(container_kwargs) if container_kwargs else {}
+    # Standalone uvicorn --factory calls create_app() with settings=None; register globals once.
+    if settings is None and "set_global_otel" not in extra_kwargs:
+        extra_kwargs["set_global_otel"] = True
 
     @asynccontextmanager
     async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -54,18 +62,28 @@ def create_app(
     )
 
     @app.middleware("http")
-    async def _correlation_id_middleware(
+    async def _correlation_id_and_metrics_middleware(
         request: Request,
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
         correlation_id = request.headers.get("X-Correlation-ID") or str(uuid4())
         token = set_correlation_id(correlation_id)
         structlog.contextvars.bind_contextvars(correlation_id=correlation_id)
+        started = time.perf_counter()
         try:
             response = await call_next(request)
         finally:
             structlog.contextvars.unbind_contextvars("correlation_id")
             reset_correlation_id(token)
+        elapsed = time.perf_counter() - started
+        container: Container | None = getattr(request.app.state, "container", None)
+        if container is not None:
+            route = request.scope.get("route")
+            route_path = getattr(route, "path", request.url.path)
+            container.observability.metrics.http_server_duration.record(
+                elapsed,
+                {"route": str(route_path), "status": response.status_code},
+            )
         response.headers["X-Correlation-ID"] = correlation_id
         return response
 
@@ -73,8 +91,6 @@ def create_app(
     app.include_router(markets_router)
 
     if instrument_fastapi:
-        from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
-
-        FastAPIInstrumentor.instrument_app(app)
+        instrument_fastapi_app(app)
 
     return app

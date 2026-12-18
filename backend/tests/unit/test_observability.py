@@ -148,3 +148,30 @@ def test_redact_sensitive_fields_nested_and_case_insensitive() -> None:
     }
     # Original mapping is not mutated.
     assert data["Authorization"] == "Bearer abc"
+
+
+def test_repeated_configure_and_shutdown_are_idempotent_without_otlp_calls() -> None:
+    exp1 = InMemorySpanExporter()
+    exp2 = InMemorySpanExporter()
+    h1 = configure_observability(
+        service_name="svc-a",
+        service_version="0.1.0",
+        app_env="test",
+        span_exporter=exp1,
+        instrument_redis=True,
+        set_global_providers=False,
+    )
+    h2 = configure_observability(
+        service_name="svc-b",
+        service_version="0.1.0",
+        app_env="test",
+        span_exporter=exp2,
+        instrument_redis=True,
+        set_global_providers=False,
+    )
+    with h1.tracer_provider.get_tracer("t").start_as_current_span("s1"):
+        pass
+    assert len(exp1.get_finished_spans()) == 1
+    assert len(exp2.get_finished_spans()) == 0
+    h1.shutdown()
+    h2.shutdown()

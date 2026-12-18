@@ -235,3 +235,51 @@ def test_readiness_individual_failures_and_exception_safety() -> None:
         assert r_live.ready is False and r_live.live_markets is False
 
     asyncio.run(_run())
+
+
+def test_readiness_invokes_on_check_error_callback_for_each_dependency() -> None:
+    seen: list[tuple[str, str]] = []
+
+    def _on_err(dep: str, exc: Exception) -> None:
+        seen.append((dep, type(exc).__name__))
+
+    async def _run() -> None:
+        base = _load_real_us()
+        gate = _make_gate(
+            [dataclasses.replace(base, enabled=True, go_live=True, effective_date=TODAY)],
+            app_env=AppEnv.PROD,
+        )
+        uc = ReadinessCheckUseCase(
+            uow_factory=_FakeUow,
+            market_data_repo_factory=lambda _uow: _FakeMarketDataRepo(
+                ping_exc=RuntimeError("db password=secret")
+            ),  # type: ignore[arg-type,return-value]
+            partition_maintainer_factory=lambda _uow: _FakePartitionMaintainer(),
+            cache=_FakeCache(ping_exc=ConnectionError("redis password=secret")),
+            gate=gate,
+            clock=_FixedClock(TODAY),
+            on_check_error=_on_err,
+        )
+        res = await uc.execute()
+        assert res.ready is False
+        assert res.database is False and res.redis is False
+        assert ("database", "RuntimeError") in seen
+        assert ("redis", "ConnectionError") in seen
+
+        seen.clear()
+        uc_part = ReadinessCheckUseCase(
+            uow_factory=_FakeUow,
+            market_data_repo_factory=lambda _uow: _FakeMarketDataRepo(),  # type: ignore[arg-type,return-value]
+            partition_maintainer_factory=lambda _uow: _FakePartitionMaintainer(
+                exc=TimeoutError("part timeout")
+            ),
+            cache=_FakeCache(),
+            gate=gate,
+            clock=_FixedClock(TODAY),
+            on_check_error=_on_err,
+        )
+        res_part = await uc_part.execute()
+        assert res_part.ready is False and res_part.partitions is False
+        assert seen == [("partitions", "TimeoutError")]
+
+    asyncio.run(_run())
