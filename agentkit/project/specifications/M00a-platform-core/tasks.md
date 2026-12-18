@@ -35,7 +35,7 @@ approved_at: "2026-12-17"
 | `T-011`  | [x]    | Member-login grants, ownership & `ALTER DEFAULT PRIVILEGES` tests                     | `REQ-018`, `AC-012`                                                                             | `T-010`                                                                   | `[T-011]` |
 | `T-012`  | [x]    | PIT immutability, unique keys & lifecycle trigger tests                                 | `REQ-010`, `REQ-012`, `AC-009`                                                                | `T-010`                                                                   | `[T-012]` |
 | `T-013`  | [x]    | Async SQLAlchemy engine, UoW & `PostgresMarketDataRepository` (`DISTINCT ON`)       | `REQ-010`, `REQ-011`, `AC-008`                                                                | `T-004`, `T-010`                                                        | `[T-013]` |
-| `T-014`  | [ ]    | `PostgresAuditLogRepository` & `PostgresOutboxRepository.add` (no `RETURNING`)    | `REQ-013`, `REQ-015`, `REQ-018`, `AC-010`, `AC-012`                                       | `T-013`                                                                   |        |
+| `T-014`  | [x]    | `PostgresAuditLogRepository` & `PostgresOutboxRepository.add` (no `RETURNING`)    | `REQ-013`, `REQ-015`, `REQ-018`, `AC-010`, `AC-012`                                       | `T-013`                                                                   | `[T-014]` |
 | `T-015`  | [ ]    | Outbox relay claim/mark (`SKIP LOCKED`, `SET LOCAL`) & `DedupeRepository`         | `REQ-014`, `AC-011`                                                                             | `T-014`                                                                   |        |
 | `T-016`  | [ ]    | `OutboxRelayService` (backoff, timeout, DLQ + audit, crash recovery)                  | `REQ-014`, `AC-011`                                                                             | `T-015`                                                                   |        |
 | `T-017`  | [ ]    | `PostgresPartitionMaintainer` & `PartitionMaintenanceUseCase`                       | `REQ-019`, `AC-015`                                                                             | `T-013`                                                                   |        |
@@ -400,7 +400,7 @@ approved_at: "2026-12-17"
 
 ### `T-014`: `PostgresAuditLogRepository` & `PostgresOutboxRepository.add` (no `RETURNING`)
 
-- **Status:** `[ ]`
+- **Status:** `[x]`
 - **Links:** `REQ-013`, `REQ-015`, `REQ-018`, `AC-010`, `AC-012`
 - **Depends On:** `T-013`
 - **Scope (Files / Components):**
@@ -416,10 +416,10 @@ approved_at: "2026-12-17"
   - Use `sqlalchemy.insert(table).values(...)` with **no `.returning()`** per `design.md` §10.
   - Ensure `outbox_repo.add` defaults `status='PENDING'`, `attempts=0`, `next_attempt_at_utc=event.occurred_at_utc` (or `event.next_attempt_at_utc`).
 - **Definition of Done:**
-  - [ ] Failing tests written first and verified red.
-  - [ ] Both integration test files pass against PostgreSQL 16.
-  - [ ] `ruff` and `lint-imports` pass.
-  - [ ] Committed as `feat(persistence): add INSERT-only audit and outbox repositories without RETURNING [T-014]`.
+  - [x] Failing tests written first and verified red.
+  - [x] Both integration test files pass against PostgreSQL 16.
+  - [x] `ruff` and `lint-imports` pass.
+  - [x] Committed as `feat(persistence): add INSERT-only audit and outbox repositories without RETURNING [T-014]`.
 
 ### `T-015`: Outbox relay claim/mark (`SKIP LOCKED`, `SET LOCAL`) & `DedupeRepository`
 
