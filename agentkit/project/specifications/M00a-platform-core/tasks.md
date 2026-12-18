@@ -43,7 +43,7 @@ approved_at: "2026-12-17"
 | `T-019`  | [x]    | OpenTelemetry setup & structured JSON logging with redaction                            | `REQ-017`, `AC-014`                                                                             | `T-001`                                                                   | `[T-019]` |
 | `T-020`  | [x]    | OpenAPI v1 contract (`contracts/openapi-v1.yaml`) & API Pydantic DTOs                 | `REQ-017`, `AC-014`                                                                             | `T-001`                                                                   | `[T-020]` |
 | `T-021`  | [x]    | `ListMarketsUseCase`, `GetMarketUseCase` & `ReadinessCheckUseCase`                | `REQ-006`, `REQ-017`, `REQ-019`, `AC-006`, `AC-014`                                       | `T-004`, `T-006`, `T-017`                                             | `[T-021]` |
-| `T-022`  | [ ]    | FastAPI routers (`routes_health`, `routes_markets`) & `dependencies.py`           | `REQ-006`, `REQ-017`, `AC-006`, `AC-014`                                                    | `T-020`, `T-021`                                                        |        |
+| `T-022`  | [x]    | FastAPI routers (`routes_health`, `routes_markets`) & `dependencies.py`           | `REQ-006`, `REQ-017`, `AC-006`, `AC-014`                                                    | `T-020`, `T-021`                                                        | `[T-022]` |
 | `T-023`  | [ ]    | Bootstrap composition root (`settings`, `container`, entrypoints)                   | `REQ-004`, `REQ-005`, `REQ-014`, `REQ-017`, `REQ-019`, `AC-004`, `AC-005`, `AC-011` | `T-006`, `T-007`, `T-016`, `T-017`, `T-018`, `T-019`, `T-022` |        |
 | `T-024`  | [ ]    | Integration & contract tests: markets API, health API & OpenAPI v1                      | `REQ-006`, `REQ-017`, `REQ-019`, `AC-006`, `AC-014`                                       | `T-023`                                                                   |        |
 | `T-025`  | [ ]    | Full synthetic market `xx` fitness test (contract #10) & quality gate                 | `REQ-002`, `REQ-003`, `AC-003`                                                                | `T-007b`, `T-023`, `T-024`                                            |        |
@@ -592,7 +592,7 @@ approved_at: "2026-12-17"
 
 ### `T-022`: FastAPI routers (`routes_health`, `routes_markets`) & `dependencies.py`
 
-- **Status:** `[ ]`
+- **Status:** `[x]`
 - **Links:** `REQ-006`, `REQ-017`, `AC-006`, `AC-014`
 - **Depends On:** `T-020`, `T-021`
 - **Scope (Files / Components):**
@@ -611,9 +611,9 @@ approved_at: "2026-12-17"
   - Validate path parameter `code` against `^[a-z]{2,4}$` (or return `404` consistently if invalid — verify OpenAPI v1 compatibility).
   - Do **not** import `options_copilot.adapters` (contract #8).
 - **Definition of Done:**
-  - [ ] Failing tests written first and verified red.
-  - [ ] `pytest tests/unit/test_api_routes.py`, `ruff`, and `lint-imports` pass.
-  - [ ] Committed as `feat(api): add health and markets FastAPI routers [T-022]`.
+  - [x] Failing tests written first and verified red.
+  - [x] `pytest tests/unit/test_api_routes.py`, `ruff`, and `lint-imports` pass.
+  - [x] Committed as `feat(api): add health and markets FastAPI routers [T-022]`.
 
 ### `T-023`: Bootstrap composition root (`settings`, `container`, entrypoints)
 
