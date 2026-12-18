@@ -14,12 +14,12 @@ First of five sequential platform spec units (`M00a → M00b → M00c → M00d �
 
 | Artifact            | Path                                    | Status    | Version | Approved By     | Approved At |
 | ------------------- | --------------------------------------- | --------- | ------- | --------------- | ----------- |
-| Requirements        | [`requirements.md`](./requirements.md)             | Approved  | 0.2.2   | Sagar Sadavarte | 2026-12-17 |
-| Design              | [`design.md`](./design.md)                         | Approved  | 0.3.5   | Sagar Sadavarte | 2026-12-17 |
-| Tasks               | [`tasks.md`](./tasks.md)                           | Approved  | 0.1.2   | Sagar Sadavarte | 2026-12-17 |
+| Requirements        | [`requirements.md`](./requirements.md)             | In Review | 0.2.3   | —              | —         |
+| Design              | [`design.md`](./design.md)                         | In Review | 0.3.6   | —              | —         |
+| Tasks               | [`tasks.md`](./tasks.md)                           | In Review | 0.1.3   | —              | —         |
 | Verification Report | [`verification-report.md`](./verification-report.md) | In Review | 1.0.0   | —              | —         |
 
-> **Approval History:** Initial baseline (`requirements.md` `v0.2.1`, `design.md` `v0.3.4`, `tasks.md` `v0.1.1`) and `M00a-R` amendment (`0.2.2` / `0.3.5` / `0.1.2`) were approved by Sagar Sadavarte on `2026-12-17`. `verification-report.md` is `In Review` awaiting human sign-off (`status: Verified`).
+> **Approval History:** Baseline (`0.2.1` / `0.3.4` / `0.1.1`) and `M00a-R` (`0.2.2` / `0.3.5` / `0.1.2`) were **Approved by Sagar Sadavarte on `2026-12-17`** (`92d267d` pushed to `origin/main`). Current `In Review` revisions (`0.2.3` / `0.3.6` / `0.1.3`) are the `M00a-R2` hardening amendments awaiting human approval.
 
 ## Related ADRs
 
@@ -39,6 +39,6 @@ First of five sequential platform spec units (`M00a → M00b → M00c → M00d �
 
 ## Delivery & Closure Links
 
-- **Branch / PR(s):** `main` (`8e79f4f` pushed to `origin/main`; `T-026`–`T-028` local pending push authorization)
-- **Key Commits:** `534d1c2` (`T-001`–`T-025`), `8e79f4f` (`M00a-R` approved specs), `779c50e` (`[T-026]`), `0cdad62` (`[T-027]`)
-- **Open Defects / Follow-ups:** Zero open blockers; see `verification-report.md` §7 for deferred `M00e`/pre-go-live items
+- **Branch / PR(s):** `main` (`92d267d` pushed to `origin/main`)
+- **Key Commits:** `534d1c2` (`T-001`–`T-025`), `8e79f4f` (`M00a-R` approved specs), `779c50e` (`[T-026]`), `0cdad62` (`[T-027]`), `92d267d` (`[T-028]`)
+- **Open Defects / Follow-ups:** `M00a-R2` proposed tasks `T-029`–`T-033` (`F1`–`F10`, migration `0006`)
