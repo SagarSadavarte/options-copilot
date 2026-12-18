@@ -36,7 +36,7 @@ approved_at: "2026-12-17"
 | `T-012`  | [x]    | PIT immutability, unique keys & lifecycle trigger tests                                 | `REQ-010`, `REQ-012`, `AC-009`                                                                | `T-010`                                                                   | `[T-012]` |
 | `T-013`  | [x]    | Async SQLAlchemy engine, UoW & `PostgresMarketDataRepository` (`DISTINCT ON`)       | `REQ-010`, `REQ-011`, `AC-008`                                                                | `T-004`, `T-010`                                                        | `[T-013]` |
 | `T-014`  | [x]    | `PostgresAuditLogRepository` & `PostgresOutboxRepository.add` (no `RETURNING`)    | `REQ-013`, `REQ-015`, `REQ-018`, `AC-010`, `AC-012`                                       | `T-013`                                                                   | `[T-014]` |
-| `T-015`  | [ ]    | Outbox relay claim/mark (`SKIP LOCKED`, `SET LOCAL`) & `DedupeRepository`         | `REQ-014`, `AC-011`                                                                             | `T-014`                                                                   |        |
+| `T-015`  | [x]    | Outbox relay claim/mark (`SKIP LOCKED`, `SET LOCAL`) & `DedupeRepository`         | `REQ-014`, `AC-011`                                                                             | `T-014`                                                                   | `[T-015]` |
 | `T-016`  | [ ]    | `OutboxRelayService` (backoff, timeout, DLQ + audit, crash recovery)                  | `REQ-014`, `AC-011`                                                                             | `T-015`                                                                   |        |
 | `T-017`  | [ ]    | `PostgresPartitionMaintainer` & `PartitionMaintenanceUseCase`                       | `REQ-019`, `AC-015`                                                                             | `T-013`                                                                   |        |
 | `T-018`  | [ ]    | `RedisCache` & `RedisRateLimiter` (`PTTL` + injected `Clock`)                   | `REQ-016`, `AC-013`                                                                             | `T-004`, `T-008`                                                        |        |
@@ -423,7 +423,7 @@ approved_at: "2026-12-17"
 
 ### `T-015`: Outbox relay claim/mark (`SKIP LOCKED`, `SET LOCAL`) & `DedupeRepository`
 
-- **Status:** `[ ]`
+- **Status:** `[x]`
 - **Links:** `REQ-014`, `AC-011` (persistence & concurrency)
 - **Depends On:** `T-014`
 - **Scope (Files / Components):**
@@ -442,10 +442,10 @@ approved_at: "2026-12-17"
   - Execute `SET LOCAL lock_timeout = '10s'`, `SET LOCAL statement_timeout = '10s'`, `SET LOCAL idle_in_transaction_session_timeout = '15s'` at the start of every `claim_pending` call (using configurable values matching `settings.py`).
   - Use `INSERT INTO system.processed_events ... ON CONFLICT DO NOTHING` and check `result.rowcount == 1`.
 - **Definition of Done:**
-  - [ ] Failing tests written first and verified red.
-  - [ ] All relay persistence & concurrency tests pass against PostgreSQL 16 (zero `time.sleep`).
-  - [ ] `ruff` and `lint-imports` pass.
-  - [ ] Committed as `feat(persistence): add SKIP LOCKED outbox claim, SET LOCAL timeouts, and dedupe repo [T-015]`.
+  - [x] Failing tests written first and verified red.
+  - [x] All relay persistence & concurrency tests pass against PostgreSQL 16 (zero `time.sleep`).
+  - [x] `ruff` and `lint-imports` pass.
+  - [x] Committed as `feat(persistence): add SKIP LOCKED outbox claim, SET LOCAL timeouts, and dedupe repo [T-015]`.
 
 ### `T-016`: `OutboxRelayService` (backoff, timeout, DLQ + audit, crash recovery)
 
