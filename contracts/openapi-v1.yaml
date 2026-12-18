@@ -1,0 +1,134 @@
+openapi: 3.1.0
+info:
+  title: Options Copilot API
+  version: 1.0.0
+  description: Platform core endpoints (M00a). Analytics and education only.
+paths:
+  /health/live:
+    get:
+      operationId: healthLive
+      summary: Liveness probe
+      responses:
+        "200":
+          description: Process is alive
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+  /health/ready:
+    get:
+      operationId: healthReady
+      summary: Readiness probe (DB, Redis, profiles, >=2 future partitions, >=1 live market in prod)
+      responses:
+        "200":
+          description: Ready to serve traffic
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadinessStatus"
+        "503":
+          description: Dependency or gate unhealthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadinessStatus"
+  /api/v1/markets:
+    get:
+      operationId: listMarkets
+      summary: List available markets (enabled; in prod, enabled and go_live)
+      responses:
+        "200":
+          description: Available markets
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [markets]
+                properties:
+                  markets:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/MarketSummary"
+  /api/v1/markets/{code}:
+    get:
+      operationId: getMarket
+      summary: Get single market metadata (identical 404 for unknown, disabled, or non-live in prod)
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^[a-z]{2,4}$"
+      responses:
+        "200":
+          description: Market metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MarketSummary"
+        "404":
+          description: Market not found (identical for unknown, disabled, or non-live in prod)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: { type: string, enum: [ok] }
+    ReadinessStatus:
+      type: object
+      additionalProperties: false
+      required: [status, checks]
+      properties:
+        status: { type: string, enum: [ready, not_ready] }
+        checks:
+          type: object
+          additionalProperties: false
+          required: [database, redis, market_profiles, partitions, live_markets]
+          properties:
+            database: { type: boolean }
+            redis: { type: boolean }
+            market_profiles: { type: boolean }
+            partitions: { type: boolean }
+            live_markets: { type: boolean }
+    MarketSummary:
+      type: object
+      additionalProperties: false
+      required:
+        - market_code
+        - name
+        - profile_version
+        - effective_date
+        - currency
+        - timezone
+        - trading_calendar
+        - regulatory_mode
+        - data_delay_mode
+        - allowed_features
+      properties:
+        market_code: { type: string }
+        name: { type: string }
+        profile_version: { type: string }
+        effective_date: { type: string, format: date }
+        currency: { type: string }
+        timezone: { type: string }
+        trading_calendar: { type: string }
+        regulatory_mode: { type: string, enum: [education_only, licensed_ra_ia] }
+        data_delay_mode: { type: string, enum: [realtime, delayed, eod, lagged_education] }
+        allowed_features:
+          type: object
+          additionalProperties: { type: boolean }
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code: { type: string, example: MARKET_NOT_FOUND }
+        message: { type: string, example: Market not found. }
