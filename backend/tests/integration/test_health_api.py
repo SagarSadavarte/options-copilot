@@ -42,7 +42,10 @@ def health_api_env(
 
 
 async def _probe(
-    settings: Settings, *, clock: object | None = None
+    settings: Settings,
+    *,
+    clock: object | None = None,
+    event_publisher: object | None = None,
 ) -> tuple[int, dict[str, object], int, dict[str, object]]:
     kwargs: dict[str, object] = {
         "span_exporter": InMemorySpanExporter(),
@@ -50,6 +53,8 @@ async def _probe(
     }
     if clock is not None:
         kwargs["clock"] = clock
+    if event_publisher is not None:
+        kwargs["event_publisher"] = event_publisher
     app = create_app(settings, container_kwargs=kwargs)
     async with (
         app.router.lifespan_context(app),
@@ -133,13 +138,18 @@ def test_health_ready_healthy_and_all_failure_modes(
         assert rb["checks"]["database"] is True  # type: ignore[index]
 
         # 4. Production with zero live markets
+        class _StubPublisher:
+            async def publish(self, event: object) -> None:
+                return None
+
         ls, _, rs, rb = await _probe(
             Settings(
                 app_env=AppEnv.PROD,
                 database_url=logins.api_url,
                 redis_url=redis_url,
                 markets_dir=REAL_MARKETS_DIR,
-            )
+            ),
+            event_publisher=_StubPublisher(),
         )
         assert ls == 200 and rs == 503
         assert rb["status"] == "not_ready"

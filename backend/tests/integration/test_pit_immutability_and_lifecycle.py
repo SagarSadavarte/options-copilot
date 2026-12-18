@@ -110,10 +110,16 @@ def _pit_insert_spec(
     if table == "corporate_actions":
         return (
             "INSERT INTO shared.corporate_actions "
-            "(action_id, underlying_id, market_code, action_type, effective_date, "
-            "known_at_ts_utc) "
-            "VALUES (:id, :uid, 'xx', :tag, :d, :ts)",
-            {"id": row_id, "uid": uid, "tag": f"split_{key_tag}", "d": AS_OF, "ts": known_at},
+            "(action_id, underlying_id, market_code, corporate_action_key, action_type, "
+            "effective_date, known_at_ts_utc) "
+            "VALUES (:id, :uid, 'xx', :ckey, 'split', :d, :ts)",
+            {
+                "id": row_id,
+                "uid": uid,
+                "ckey": f"canonical:split:{key_tag}",
+                "d": AS_OF,
+                "ts": known_at,
+            },
         )
     if table == "corporate_events":
         return (

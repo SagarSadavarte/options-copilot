@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Protocol
 from uuid import UUID
 
 from options_copilot.core.canonical.models import (
     AuditEntry,
     ChainSnapshot,
+    ClaimedOutboxEvent,
     CorporateAction,
     CorporateEvent,
     Dividend,
@@ -59,15 +60,32 @@ class OutboxRepository(Protocol):
 
     async def add(self, event: OutboxEvent) -> UUID: ...
 
-    async def claim_pending(self, now_utc: datetime, batch_size: int) -> Sequence[OutboxEvent]: ...
+    async def claim_pending(
+        self,
+        now_utc: datetime,
+        batch_size: int,
+        *,
+        worker_id: str,
+        lease_duration: timedelta,
+    ) -> Sequence[ClaimedOutboxEvent]: ...
 
-    async def mark_published(self, event_id: UUID, published_at_utc: datetime) -> None: ...
+    async def mark_published(
+        self, event_id: UUID, published_at_utc: datetime, *, lease_token: UUID
+    ) -> bool: ...
 
     async def mark_retry(
-        self, event_id: UUID, attempts: int, next_attempt_at_utc: datetime, last_error: str
-    ) -> None: ...
+        self,
+        event_id: UUID,
+        attempts: int,
+        next_attempt_at_utc: datetime,
+        last_error: str,
+        *,
+        lease_token: UUID,
+    ) -> bool: ...
 
-    async def mark_dead_letter(self, event_id: UUID, attempts: int, last_error: str) -> None: ...
+    async def mark_dead_letter(
+        self, event_id: UUID, attempts: int, last_error: str, *, lease_token: UUID
+    ) -> bool: ...
 
 
 class AuditLogRepository(Protocol):

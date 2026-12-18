@@ -46,9 +46,10 @@ from options_copilot.application.markets import GetMarketUseCase, ListMarketsUse
 from options_copilot.application.outbox_relay import OutboxRelayService, sanitize_error
 from options_copilot.application.partitions import PartitionMaintenanceUseCase
 from options_copilot.bootstrap.settings import Settings
-from options_copilot.core.config.gate import MarketGate
+from options_copilot.core.config.gate import AppEnv, MarketGate
 from options_copilot.core.config.loader import MarketProfileLoader
 from options_copilot.core.config.market_profile import MarketProfileRegistry
+from options_copilot.core.errors import ConfigurationError
 from options_copilot.core.ports.clock import Clock
 from options_copilot.core.ports.market_data import MarketDataAdapter
 from options_copilot.core.ports.messaging import EventPublisher
@@ -158,6 +159,13 @@ def build_container(
     instrument_redis: bool = True,
 ) -> Container:
     """Load market profiles, initialize dependencies, and wire all use cases."""
+    if settings.app_env is AppEnv.PROD and (
+        event_publisher is None or isinstance(event_publisher, NoopEventPublisher)
+    ):
+        raise ConfigurationError(
+            "NoopEventPublisher is not permitted when APP_ENV=prod; "
+            "configure a real EventPublisher."
+        )
     registry = MarketProfileLoader.load_all(settings.markets_dir)
     resolved_clock: Clock = clock if clock is not None else SystemClock()
     gate = MarketGate(registry, app_env=settings.app_env, clock=resolved_clock)
@@ -215,6 +223,8 @@ def build_container(
             lock_timeout_ms=settings.lock_timeout_ms,
             statement_timeout_ms=settings.statement_timeout_ms,
             idle_in_transaction_session_timeout_ms=settings.idle_in_transaction_session_timeout_ms,
+            publish_timeout_ms=settings.publish_timeout_ms,
+            lease_duration_ms=settings.lease_duration_ms,
         )
 
     readiness_log = structlog.get_logger("options_copilot.readiness")
@@ -250,6 +260,8 @@ def build_container(
             otel_metrics.outbox_events_retried.add(int(value))
         elif name == "dead_lettered":
             otel_metrics.outbox_events_dead_lettered.add(int(value))
+        elif name == "dead_letter_audit_failure":
+            otel_metrics.outbox_dead_letter_audit_failures.add(int(value))
         elif name == "lag_seconds":
             otel_metrics.outbox_lag_seconds.record(float(value))
 
@@ -266,12 +278,14 @@ def build_container(
         publisher=publisher,
         clock=resolved_clock,
         batch_size=settings.outbox_batch_size,
+        claim_batch_size=settings.outbox_claim_batch_size,
         max_attempts=settings.outbox_max_attempts,
         publish_timeout_seconds=settings.publish_timeout_seconds,
         lock_timeout_seconds=settings.lock_timeout_seconds,
         idle_in_transaction_session_timeout_seconds=(
             settings.idle_in_transaction_session_timeout_seconds
         ),
+        lease_duration_seconds=settings.lease_duration_seconds,
         on_metric=_on_outbox_metric,
     )
 

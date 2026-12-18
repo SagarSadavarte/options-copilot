@@ -253,10 +253,15 @@ class PostgresMarketDataRepository:
                 "action_id": a.action_id,
                 "underlying_id": a.underlying_id,
                 "market_code": a.market_code,
+                # Temporary canonical fallback until T-032 adds corporate_action_key/status.
+                "corporate_action_key": (
+                    f"canonical:{a.action_type.value}:{a.effective_date.isoformat()}"
+                ),
                 "action_type": a.action_type.value,
                 "effective_date": a.effective_date,
                 "ratio_numerator": a.ratio_numerator,
                 "ratio_denominator": a.ratio_denominator,
+                "status": "announced",
                 "details": to_jsonable(a.details),
                 "known_at_ts_utc": a.known_at_ts_utc,
             }

@@ -190,3 +190,70 @@ def test_container_shutdown_is_best_effort_on_fault() -> None:
 
     asyncio.run(_run())
     assert closed == {"redis": True, "otel": True}
+
+
+def test_lease_duration_and_claim_batch_size_validation() -> None:
+    cfg = Settings(database_url=DUMMY_DB, redis_url=DUMMY_REDIS, markets_dir=REAL_MARKETS_DIR)
+    assert cfg.lease_duration_seconds == 30.0
+    assert cfg.lease_duration_ms == 30_000
+    assert cfg.outbox_claim_batch_size is None
+
+    # Valid explicit claim batch size: 5 * 5000ms = 25000ms < 30000ms.
+    ok = Settings(
+        database_url=DUMMY_DB,
+        redis_url=DUMMY_REDIS,
+        lease_duration_seconds=30.0,
+        publish_timeout_seconds=5.0,
+        outbox_claim_batch_size=5,
+    )
+    assert ok.outbox_claim_batch_size == 5
+
+    # publish_timeout_ms must be strictly less than lease_duration_ms.
+    with pytest.raises(ValidationError, match="lease_duration"):
+        Settings(
+            database_url=DUMMY_DB,
+            redis_url=DUMMY_REDIS,
+            publish_timeout_seconds=5.0,
+            lease_duration_seconds=5.0,
+        )
+
+    # Explicit outbox_claim_batch_size * publish_timeout_ms must be < lease_duration_ms.
+    with pytest.raises(ValidationError, match="outbox_claim_batch_size"):
+        Settings(
+            database_url=DUMMY_DB,
+            redis_url=DUMMY_REDIS,
+            publish_timeout_seconds=5.0,
+            lease_duration_seconds=30.0,
+            outbox_claim_batch_size=6,
+        )
+
+
+def test_prod_rejects_missing_or_noop_event_publisher() -> None:
+    from options_copilot.adapters.messaging.noop_publisher import NoopEventPublisher
+    from options_copilot.bootstrap.container import build_container
+    from options_copilot.core.config.gate import AppEnv
+    from options_copilot.core.errors import ConfigurationError
+
+    prod_cfg = Settings(
+        app_env=AppEnv.PROD,
+        database_url=DUMMY_DB,
+        redis_url=DUMMY_REDIS,
+        markets_dir=REAL_MARKETS_DIR,
+    )
+    with pytest.raises(ConfigurationError, match="NoopEventPublisher"):
+        build_container(
+            prod_cfg,
+            span_exporter=InMemorySpanExporter(),
+            set_global_otel=False,
+            instrument_sqlalchemy=False,
+            instrument_redis=False,
+        )
+    with pytest.raises(ConfigurationError, match="NoopEventPublisher"):
+        build_container(
+            prod_cfg,
+            event_publisher=NoopEventPublisher(),
+            span_exporter=InMemorySpanExporter(),
+            set_global_otel=False,
+            instrument_sqlalchemy=False,
+            instrument_redis=False,
+        )

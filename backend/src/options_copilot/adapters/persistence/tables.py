@@ -92,10 +92,12 @@ corporate_actions_table = Table(
     Column("action_id", UUID(as_uuid=True), primary_key=True),
     Column("underlying_id", UUID(as_uuid=True), nullable=False),
     Column("market_code", Text, nullable=False),
+    Column("corporate_action_key", Text, nullable=False),
     Column("action_type", Text, nullable=False),
     Column("effective_date", Date, nullable=False),
     Column("ratio_numerator", Numeric(18, 6), nullable=True),
     Column("ratio_denominator", Numeric(18, 6), nullable=True),
+    Column("status", Text, nullable=False),
     Column("details", JSONB, nullable=False),
     Column("known_at_ts_utc", DateTime(timezone=True), nullable=False),
     schema="shared",
@@ -165,6 +167,9 @@ outbox_events_table = Table(
     Column("next_attempt_at_utc", DateTime(timezone=True), nullable=False),
     Column("published_at_utc", DateTime(timezone=True), nullable=True),
     Column("last_error", Text, nullable=True),
+    Column("lease_token", UUID(as_uuid=True), nullable=True),
+    Column("locked_by", Text, nullable=True),
+    Column("locked_until_utc", DateTime(timezone=True), nullable=True),
     schema="system",
 )
 

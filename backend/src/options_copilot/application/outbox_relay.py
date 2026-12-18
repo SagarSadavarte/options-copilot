@@ -9,14 +9,20 @@ downstream consumers achieve idempotent side-effect handling via ``DedupeReposit
 from __future__ import annotations
 
 import asyncio
+import math
+import os
 import random
 import re
+import socket
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import timedelta
+from decimal import Decimal, InvalidOperation
 from uuid import UUID, uuid4
 
+import structlog
+
 from options_copilot.core.canonical.enums import AuditCategory
-from options_copilot.core.canonical.models import AuditEntry, OutboxEvent
+from options_copilot.core.canonical.models import AuditEntry, ClaimedOutboxEvent, OutboxEvent
 from options_copilot.core.ports.clock import Clock
 from options_copilot.core.ports.messaging import EventPublisher
 from options_copilot.core.ports.persistence import (
@@ -27,7 +33,24 @@ from options_copilot.core.ports.persistence import (
 
 BASE_BACKOFF_SECONDS = 2.0
 MAX_BACKOFF_SECONDS = 300.0
+DEFAULT_LEASE_DURATION_SECONDS = 30.0
 MAX_ERROR_LENGTH = 2000
+
+
+def _seconds_to_ms(value: float, name: str) -> int:
+    if isinstance(value, bool) or not math.isfinite(value) or value <= 0:
+        raise ValueError(f"{name} must be positive")
+    try:
+        scaled = Decimal(str(value)) * Decimal(1000)
+    except InvalidOperation as exc:
+        raise ValueError(f"{name} must be a valid finite number") from exc
+    if scaled != scaled.to_integral_value():
+        raise ValueError(f"{name} must specify exact milliseconds")
+    ms = int(scaled)
+    if ms < 1:
+        raise ValueError(f"{name} must be at least 1 millisecond")
+    return ms
+
 
 _SECRET_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (
@@ -122,6 +145,9 @@ class OutboxRelayService[TUow: UnitOfWork]:
         publish_timeout_seconds: float = 5.0,
         lock_timeout_seconds: float = 10.0,
         idle_in_transaction_session_timeout_seconds: float = 15.0,
+        lease_duration_seconds: float = DEFAULT_LEASE_DURATION_SECONDS,
+        claim_batch_size: int | None = None,
+        worker_id: str | None = None,
         jitter_fn: Callable[[float, float], float] = random.uniform,
         id_factory: Callable[[], UUID] = uuid4,
         on_metric: Callable[[str, float], None] | None = None,
@@ -134,17 +160,42 @@ class OutboxRelayService[TUow: UnitOfWork]:
             publish_timeout_seconds <= 0
             or lock_timeout_seconds <= 0
             or idle_in_transaction_session_timeout_seconds <= 0
+            or lease_duration_seconds <= 0
         ):
             raise ValueError("All relay timeouts must be positive")
-        if not (publish_timeout_seconds < lock_timeout_seconds):
+        publish_ms = _seconds_to_ms(publish_timeout_seconds, "publish_timeout_seconds")
+        lock_ms = _seconds_to_ms(lock_timeout_seconds, "lock_timeout_seconds")
+        idle_ms = _seconds_to_ms(
+            idle_in_transaction_session_timeout_seconds,
+            "idle_in_transaction_session_timeout_seconds",
+        )
+        lease_ms = _seconds_to_ms(lease_duration_seconds, "lease_duration_seconds")
+        if not (publish_ms < lock_ms):
             raise ValueError(
                 "publish_timeout_seconds must be strictly less than lock_timeout_seconds"
             )
-        if not (lock_timeout_seconds < idle_in_transaction_session_timeout_seconds):
+        if not (lock_ms < idle_ms):
             raise ValueError(
                 "lock_timeout_seconds must be strictly less than "
                 "idle_in_transaction_session_timeout_seconds"
             )
+        if not (publish_ms < lease_ms):
+            raise ValueError(
+                "publish_timeout_seconds must be strictly less than lease_duration_seconds"
+            )
+
+        if claim_batch_size is not None:
+            if claim_batch_size < 1:
+                raise ValueError("claim_batch_size must be >= 1")
+            if claim_batch_size * publish_ms >= lease_ms:
+                raise ValueError(
+                    "claim_batch_size * publish_timeout_ms must be strictly less than "
+                    "lease_duration_ms"
+                )
+            max_claim_size = claim_batch_size
+        else:
+            # Bound sequential sub-batch size so queued events cannot starve their lease.
+            max_claim_size = max(1, (lease_ms // publish_ms) - 1)
 
         self._uow_factory = uow_factory
         self._outbox_repo_factory = outbox_repo_factory
@@ -152,81 +203,156 @@ class OutboxRelayService[TUow: UnitOfWork]:
         self._publisher = publisher
         self._clock = clock
         self._batch_size = batch_size
+        self._max_claim_size = max_claim_size
         self._max_attempts = max_attempts
         self._publish_timeout_seconds = publish_timeout_seconds
+        self._lease_duration = timedelta(milliseconds=lease_ms)
+        self._worker_id = (
+            worker_id
+            if worker_id is not None and worker_id.strip()
+            else f"relay-{socket.gethostname()}-{os.getpid()}-{uuid4().hex[:8]}"
+        )
         self._jitter_fn = jitter_fn
         self._id_factory = id_factory
         self._on_metric = on_metric
+        self._log = structlog.get_logger("options_copilot.outbox_relay")
 
     def _emit_metric(self, name: str, value: float) -> None:
         if self._on_metric is not None:
             self._on_metric(name, value)
 
     async def poll_once(self) -> int:
-        """Execute one claim-publish-update cycle in a single unit of work.
+        """Execute two-phase lease-based claim, publish (no tx), and per-event finalize.
 
-        Returns the number of claimed events processed in this cycle.
+        Claims bounded sequential sub-batches of at most ``max_claim_size`` until
+        ``batch_size`` events are processed or ``claim_pending`` returns empty.
         """
-        async with self._uow_factory() as uow:
-            outbox_repo = self._outbox_repo_factory(uow)
-            audit_repo = self._audit_repo_factory(uow)
-            now_utc = self._clock.now_utc()
-            events = await outbox_repo.claim_pending(now_utc, self._batch_size)
-            if not events:
-                return 0
-            self._emit_metric("claimed", len(events))
+        total_processed = 0
+        while total_processed < self._batch_size:
+            remaining = self._batch_size - total_processed
+            sub_limit = min(remaining, self._max_claim_size)
+            # Tx 1: atomic lease claim and immediate commit (no lock held during publish).
+            async with self._uow_factory() as claim_uow:
+                outbox_repo = self._outbox_repo_factory(claim_uow)
+                claim_now = self._clock.now_utc()
+                claimed = await outbox_repo.claim_pending(
+                    claim_now,
+                    sub_limit,
+                    worker_id=self._worker_id,
+                    lease_duration=self._lease_duration,
+                )
+                if not claimed:
+                    return total_processed
+                await claim_uow.commit()
 
-            for event in events:
-                await self._process_event(event, now_utc, outbox_repo, audit_repo)
+            self._emit_metric("claimed", len(claimed))
 
-            await uow.commit()
-            return len(events)
+            for item in claimed:
+                await self._process_claimed_event(item)
+                total_processed += 1
 
-    async def _process_event(
-        self,
-        event: OutboxEvent,
-        now_utc: datetime,
-        outbox_repo: OutboxRepository,
-        audit_repo: AuditLogRepository,
-    ) -> None:
+            if len(claimed) < sub_limit:
+                break
+        return total_processed
+
+    async def _process_claimed_event(self, claimed: ClaimedOutboxEvent) -> None:
+        event = claimed.event
+        lease_token = claimed.lease_token
+
+        # External publish executes OUTSIDE any database transaction or row lock.
+        publish_exc: Exception | None = None
         try:
             await asyncio.wait_for(
                 self._publisher.publish(event),
                 timeout=self._publish_timeout_seconds,
             )
         except Exception as exc:
+            publish_exc = exc
+
+        # Sample clock per event after publish() completes (F10).
+        now_utc = self._clock.now_utc()
+
+        # Tx 2: per-event fenced finalization.
+        async with self._uow_factory() as finalize_uow:
+            outbox_repo = self._outbox_repo_factory(finalize_uow)
+            audit_repo = self._audit_repo_factory(finalize_uow)
+
+            if publish_exc is None:
+                updated = await outbox_repo.mark_published(
+                    event.event_id, now_utc, lease_token=lease_token
+                )
+                await finalize_uow.commit()
+                if not updated:
+                    self._log.warning(
+                        "outbox_lease_lost", event_id=str(event.event_id), action="publish"
+                    )
+                    return
+                self._emit_metric("published", 1)
+                lag = max(0.0, (now_utc - event.occurred_at_utc).total_seconds())
+                self._emit_metric("lag_seconds", lag)
+                return
+
             next_attempts = event.attempts + 1
-            last_error = _format_exception(exc)
+            last_error = _format_exception(publish_exc)
             if next_attempts < self._max_attempts:
                 delay = compute_backoff_seconds(next_attempts, jitter_fn=self._jitter_fn)
                 next_attempt_at = now_utc + timedelta(seconds=delay)
-                await outbox_repo.mark_retry(
-                    event.event_id, next_attempts, next_attempt_at, last_error
+                updated = await outbox_repo.mark_retry(
+                    event.event_id,
+                    next_attempts,
+                    next_attempt_at,
+                    last_error,
+                    lease_token=lease_token,
                 )
+                await finalize_uow.commit()
+                if not updated:
+                    self._log.warning(
+                        "outbox_lease_lost", event_id=str(event.event_id), action="retry"
+                    )
+                    return
                 self._emit_metric("retried", 1)
-            else:
-                await outbox_repo.mark_dead_letter(event.event_id, next_attempts, last_error)
-                entry = AuditEntry(
-                    audit_id=self._id_factory(),
-                    timestamp_utc=now_utc,
-                    category=AuditCategory.OUTBOX_DEAD_LETTER,
-                    tenant_id=event.tenant_id,
-                    correlation_id=_extract_correlation_id(event),
-                    status="DEAD_LETTER",
-                    details={
-                        "event_id": str(event.event_id),
-                        "event_type": event.event_type,
-                        "aggregate_type": event.aggregate_type,
-                        "aggregate_id": event.aggregate_id,
-                        "attempts": next_attempts,
-                        "last_error": last_error,
-                    },
-                )
-                await audit_repo.append(entry)
-                self._emit_metric("dead_lettered", 1)
-            return
+                return
 
-        await outbox_repo.mark_published(event.event_id, now_utc)
-        self._emit_metric("published", 1)
-        lag = max(0.0, (now_utc - event.occurred_at_utc).total_seconds())
-        self._emit_metric("lag_seconds", lag)
+            updated = await outbox_repo.mark_dead_letter(
+                event.event_id, next_attempts, last_error, lease_token=lease_token
+            )
+            if not updated:
+                await finalize_uow.commit()
+                self._log.warning(
+                    "outbox_lease_lost", event_id=str(event.event_id), action="dead_letter"
+                )
+                return
+
+            entry = AuditEntry(
+                audit_id=self._id_factory(),
+                timestamp_utc=now_utc,
+                category=AuditCategory.OUTBOX_DEAD_LETTER,
+                tenant_id=event.tenant_id,
+                correlation_id=_extract_correlation_id(event),
+                status="DEAD_LETTER",
+                details={
+                    "event_id": str(event.event_id),
+                    "event_type": event.event_type,
+                    "aggregate_type": event.aggregate_type,
+                    "aggregate_id": event.aggregate_id,
+                    "attempts": next_attempts,
+                    "last_error": last_error,
+                },
+            )
+            try:
+                await audit_repo.append(entry)
+                await finalize_uow.commit()
+            except Exception as audit_exc:
+                # Preserve strict audit atomicity; row remains PROCESSING until lease expires.
+                await finalize_uow.rollback()
+                self._emit_metric("dead_letter_audit_failure", 1)
+                self._log.error(
+                    "outbox_dead_letter_audit_failed",
+                    event_id=str(event.event_id),
+                    attempts=next_attempts,
+                    lease_token=str(lease_token),
+                    error_type=type(audit_exc).__name__,
+                    error=sanitize_error(str(audit_exc)),
+                )
+                return
+            self._emit_metric("dead_lettered", 1)

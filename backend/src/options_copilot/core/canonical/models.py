@@ -295,6 +295,21 @@ class OutboxEvent:
 
 
 @dataclass(frozen=True, slots=True)
+class ClaimedOutboxEvent:
+    """Outbox event leased to a specific relay worker with a fencing token (design.md §10.1)."""
+
+    event: OutboxEvent
+    lease_token: UUID
+    locked_by: str
+    locked_until_utc: datetime
+
+    def __post_init__(self) -> None:
+        if not self.locked_by.strip():
+            raise ValueError("locked_by must not be empty")
+        _require_utc(self.locked_until_utc, "locked_until_utc")
+
+
+@dataclass(frozen=True, slots=True)
 class AuditEntry:
     audit_id: UUID
     timestamp_utc: datetime

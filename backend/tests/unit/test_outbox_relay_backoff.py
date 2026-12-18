@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
@@ -15,7 +15,7 @@ from options_copilot.application.outbox_relay import (
     sanitize_error,
 )
 from options_copilot.core.canonical.enums import OutboxStatus
-from options_copilot.core.canonical.models import AuditEntry, OutboxEvent
+from options_copilot.core.canonical.models import AuditEntry, ClaimedOutboxEvent, OutboxEvent
 
 NOW = datetime(2026, 6, 15, 12, 0, tzinfo=UTC)
 
@@ -51,28 +51,67 @@ class _FakeUow:
 
 
 class _FakeOutboxRepo:
-    def __init__(self, events: list[OutboxEvent]) -> None:
-        self._events = events
-        self.published: list[tuple[UUID, datetime]] = []
-        self.retried: list[tuple[UUID, int, datetime, str]] = []
-        self.dead_lettered: list[tuple[UUID, int, str]] = []
+    def __init__(self, events: list[OutboxEvent], *, lose_lease: bool = False) -> None:
+        self._events = list(events)
+        self._lose_lease = lose_lease
+        self.claim_sizes: list[int] = []
+        self.published: list[tuple[UUID, datetime, UUID]] = []
+        self.retried: list[tuple[UUID, int, datetime, str, UUID]] = []
+        self.dead_lettered: list[tuple[UUID, int, str, UUID]] = []
 
     async def add(self, event: OutboxEvent) -> UUID:
         return event.event_id
 
-    async def claim_pending(self, now_utc: datetime, batch_size: int) -> list[OutboxEvent]:
-        return list(self._events[:batch_size])
+    async def claim_pending(
+        self,
+        now_utc: datetime,
+        batch_size: int,
+        *,
+        worker_id: str,
+        lease_duration: timedelta,
+    ) -> list[ClaimedOutboxEvent]:
+        self.claim_sizes.append(batch_size)
+        taken = self._events[:batch_size]
+        self._events = self._events[batch_size:]
+        return [
+            ClaimedOutboxEvent(
+                event=ev,
+                lease_token=uuid4(),
+                locked_by=worker_id,
+                locked_until_utc=now_utc + lease_duration,
+            )
+            for ev in taken
+        ]
 
-    async def mark_published(self, event_id: UUID, published_at_utc: datetime) -> None:
-        self.published.append((event_id, published_at_utc))
+    async def mark_published(
+        self, event_id: UUID, published_at_utc: datetime, *, lease_token: UUID
+    ) -> bool:
+        if self._lose_lease:
+            return False
+        self.published.append((event_id, published_at_utc, lease_token))
+        return True
 
     async def mark_retry(
-        self, event_id: UUID, attempts: int, next_attempt_at_utc: datetime, last_error: str
-    ) -> None:
-        self.retried.append((event_id, attempts, next_attempt_at_utc, last_error))
+        self,
+        event_id: UUID,
+        attempts: int,
+        next_attempt_at_utc: datetime,
+        last_error: str,
+        *,
+        lease_token: UUID,
+    ) -> bool:
+        if self._lose_lease:
+            return False
+        self.retried.append((event_id, attempts, next_attempt_at_utc, last_error, lease_token))
+        return True
 
-    async def mark_dead_letter(self, event_id: UUID, attempts: int, last_error: str) -> None:
-        self.dead_lettered.append((event_id, attempts, last_error))
+    async def mark_dead_letter(
+        self, event_id: UUID, attempts: int, last_error: str, *, lease_token: UUID
+    ) -> bool:
+        if self._lose_lease:
+            return False
+        self.dead_lettered.append((event_id, attempts, last_error, lease_token))
+        return True
 
 
 class _FakeAuditRepo:
@@ -224,6 +263,156 @@ def test_publish_timeout_enforced_via_wait_for(monkeypatch: pytest.MonkeyPatch) 
     assert captured_timeouts == [5.0]
     assert uow.committed is True
     assert len(repo.retried) == 1
-    _, attempts, _, last_error = repo.retried[0]
+    _, attempts, _, last_error, _ = repo.retried[0]
     assert attempts == 1
     assert "TimeoutError" in last_error
+
+
+def test_poll_once_bounds_sequential_claim_sub_batches() -> None:
+    """AC-018: batch_size=50, lease=30s, publish_timeout=5s -> max_claim_size=5 (25s < 30s)."""
+    events = [_make_event() for _ in range(12)]
+    repo = _FakeOutboxRepo(events)
+
+    class _OkPublisher:
+        async def publish(self, ev: OutboxEvent) -> None:
+            return None
+
+    service = OutboxRelayService(
+        uow_factory=_FakeUow,
+        outbox_repo_factory=lambda _uow: repo,
+        audit_repo_factory=lambda _uow: _FakeAuditRepo(),
+        publisher=_OkPublisher(),
+        clock=_FixedClock(NOW),
+        batch_size=50,
+        lease_duration_seconds=30.0,
+        publish_timeout_seconds=5.0,
+    )
+    processed = asyncio.run(service.poll_once())
+    assert processed == 12
+    # Each sub-batch is bounded to 5 events so leases never expire waiting in the queue.
+    assert repo.claim_sizes == [5, 5, 5]
+    assert len(repo.published) == 12
+
+
+def test_stale_lease_skips_audit_and_published_metrics() -> None:
+    """Stale worker losing its lease (mark_* returns False) skips audit insertion & metrics."""
+    events = [_make_event(attempts=0), _make_event(attempts=4)]
+    repo = _FakeOutboxRepo(events, lose_lease=True)
+    audit = _FakeAuditRepo()
+    metrics: list[tuple[str, float]] = []
+    calls = {"n": 0}
+
+    class _MixedPublisher:
+        async def publish(self, ev: OutboxEvent) -> None:
+            calls["n"] += 1
+            if calls["n"] == 2:
+                raise RuntimeError("boom")
+
+    service = OutboxRelayService(
+        uow_factory=_FakeUow,
+        outbox_repo_factory=lambda _uow: repo,
+        audit_repo_factory=lambda _uow: audit,
+        publisher=_MixedPublisher(),
+        clock=_FixedClock(NOW),
+        max_attempts=5,
+        on_metric=lambda name, val: metrics.append((name, val)),
+    )
+    processed = asyncio.run(service.poll_once())
+    assert processed == 2
+    assert audit.entries == []
+    assert [m[0] for m in metrics] == ["claimed"]
+
+
+def test_dead_letter_audit_failure_emits_metric_and_sanitized_log(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """AC-018: Audit append failure rolls back Tx 2, increments metric, logs sanitized error."""
+    import structlog.testing
+
+    event = _make_event(attempts=4)
+    repo = _FakeOutboxRepo([event])
+    uows: list[_FakeUow] = []
+    metrics: list[tuple[str, float]] = []
+
+    def _make_uow() -> _FakeUow:
+        u = _FakeUow()
+        uows.append(u)
+        return u
+
+    class _FailPublisher:
+        async def publish(self, ev: OutboxEvent) -> None:
+            raise RuntimeError("down")
+
+    class _FailAuditRepo:
+        async def append(self, entry: AuditEntry) -> UUID:
+            raise RuntimeError("no partition found password=supersecret")
+
+    service = OutboxRelayService(
+        uow_factory=_make_uow,
+        outbox_repo_factory=lambda _uow: repo,
+        audit_repo_factory=lambda _uow: _FailAuditRepo(),
+        publisher=_FailPublisher(),
+        clock=_FixedClock(NOW),
+        max_attempts=5,
+        on_metric=lambda name, val: metrics.append((name, val)),
+    )
+    with structlog.testing.capture_logs() as logs:
+        processed = asyncio.run(service.poll_once())
+
+    assert processed == 1
+    assert uows[0].committed is True  # Tx 1 claim committed
+    assert uows[1].committed is False and uows[1].rolled_back is True  # Tx 2 rolled back
+    assert ("dead_letter_audit_failure", 1) in metrics
+    assert any(
+        log.get("event") == "outbox_dead_letter_audit_failed"
+        and log.get("log_level") == "error"
+        and "supersecret" not in str(log.get("error", ""))
+        and log.get("event_id") == str(event.event_id)
+        for log in logs
+    )
+
+
+def test_relay_rejects_invalid_lease_and_claim_batch_size() -> None:
+    base_kwargs = {
+        "uow_factory": _FakeUow,
+        "outbox_repo_factory": lambda _uow: _FakeOutboxRepo([]),
+        "audit_repo_factory": lambda _uow: _FakeAuditRepo(),
+        "publisher": object(),
+        "clock": _FixedClock(NOW),
+    }
+    with pytest.raises(ValueError, match="lease_duration"):
+        OutboxRelayService(
+            **base_kwargs,  # type: ignore[arg-type]
+            publish_timeout_seconds=5.0,
+            lease_duration_seconds=5.0,
+        )
+    with pytest.raises(ValueError, match="claim_batch_size"):
+        OutboxRelayService(
+            **base_kwargs,  # type: ignore[arg-type]
+            publish_timeout_seconds=5.0,
+            lease_duration_seconds=30.0,
+            claim_batch_size=6,
+        )
+
+
+def test_outbox_repo_validates_timeout_ordering() -> None:
+    from options_copilot.adapters.persistence.outbox_repo import PostgresOutboxRepository
+
+    with pytest.raises(ValueError, match="lock_timeout_ms"):
+        PostgresOutboxRepository(
+            object(),  # type: ignore[arg-type]
+            lock_timeout_ms=15_000,
+            idle_in_transaction_session_timeout_ms=15_000,
+        )
+    with pytest.raises(ValueError, match="statement_timeout_ms"):
+        PostgresOutboxRepository(
+            object(),  # type: ignore[arg-type]
+            statement_timeout_ms=15_000,
+            idle_in_transaction_session_timeout_ms=15_000,
+        )
+    with pytest.raises(ValueError, match="lease_duration_ms"):
+        PostgresOutboxRepository(
+            object(),  # type: ignore[arg-type]
+            publish_timeout_ms=5_000,
+            lease_duration_ms=5_000,
+        )

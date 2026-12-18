@@ -90,6 +90,7 @@ class DayCountConvention(StrEnum):
 
 class OutboxStatus(StrEnum):
     PENDING = "PENDING"
+    PROCESSING = "PROCESSING"
     PUBLISHED = "PUBLISHED"
     DEAD_LETTER = "DEAD_LETTER"
 

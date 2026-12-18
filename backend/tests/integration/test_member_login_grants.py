@@ -215,7 +215,7 @@ def test_all_shared_and_system_objects_owned_by_app_schema_owner(
             "JOIN pg_namespace n ON n.oid = p.pronamespace "
             "WHERE n.nspname IN ('shared', 'system')",
         )
-        assert isinstance(fn_rows, list) and len(fn_rows) == 3
+        assert isinstance(fn_rows, list) and len(fn_rows) == 4
         for row in fn_rows:
             assert row.owner == "app_schema_owner", f"{row.fqname} owned by {row.owner}"
 
@@ -277,8 +277,11 @@ def test_default_privileges_apply_to_future_tables_created_by_schema_owner(
                 await _exec_as(logins.api_url, f"INSERT INTO {shared_dummy} VALUES (1)")
             assert _sqlstate(api_ins.value) == "42501"
 
-            await _exec_as(logins.worker_url, f"INSERT INTO {shared_dummy} VALUES (1)")
-            assert await _exec_as(logins.worker_url, f"SELECT id FROM {shared_dummy}") == [(1,)]
+            # After 0006 (F7): app_worker has SELECT by default on shared, NOT INSERT.
+            with pytest.raises(ProgrammingError) as wrk_ins:
+                await _exec_as(logins.worker_url, f"INSERT INTO {shared_dummy} VALUES (1)")
+            assert _sqlstate(wrk_ins.value) == "42501"
+            await _exec_as(logins.worker_url, f"SELECT id FROM {shared_dummy}")
             with pytest.raises(ProgrammingError) as wrk_upd:
                 await _exec_as(logins.worker_url, f"UPDATE {shared_dummy} SET id = 2")
             assert _sqlstate(wrk_upd.value) == "42501"

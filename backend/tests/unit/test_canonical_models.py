@@ -72,7 +72,12 @@ def test_enum_values_match_design_ddl_check_constraints() -> None:
         "ACT/ACT",
         "ACT/252",
     }
-    assert {e.value for e in enums.OutboxStatus} == {"PENDING", "PUBLISHED", "DEAD_LETTER"}
+    assert {e.value for e in enums.OutboxStatus} == {
+        "PENDING",
+        "PROCESSING",
+        "PUBLISHED",
+        "DEAD_LETTER",
+    }
     assert {e.value for e in enums.RegulatoryMode} == {"education_only", "licensed_ra_ia"}
     assert {e.value for e in enums.DataDelayMode} == {
         "realtime",

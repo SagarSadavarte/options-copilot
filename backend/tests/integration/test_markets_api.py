@@ -78,9 +78,18 @@ def test_markets_api_dev_and_prod_visibility_and_anti_enumeration(
             redis_url=redis_url,
             markets_dir=REAL_MARKETS_DIR,
         )
+
+        class _StubPublisher:
+            async def publish(self, event: object) -> None:
+                return None
+
         prod_app = create_app(
             prod_settings,
-            container_kwargs={"span_exporter": InMemorySpanExporter(), "set_global_otel": False},
+            container_kwargs={
+                "span_exporter": InMemorySpanExporter(),
+                "set_global_otel": False,
+                "event_publisher": _StubPublisher(),
+            },
         )
         async with (
             prod_app.router.lifespan_context(prod_app),

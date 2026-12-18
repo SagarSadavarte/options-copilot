@@ -323,7 +323,7 @@ def test_0004_and_0005_triggers_functions_partitions_and_grants(
     migrations_db_url: str,
 ) -> None:
     """T-010: Upgrade head verifies triggers, SECURITY DEFINER functions, partitions, and grants."""
-    run_alembic(migrations_db_url, "upgrade", "head")
+    run_alembic(migrations_db_url, "upgrade", "0005")
 
     async def _verify() -> None:
         engine = create_async_engine(migrations_db_url)
@@ -449,3 +449,169 @@ def test_0004_and_0005_triggers_functions_partitions_and_grants(
             await engine.dispose()
 
     asyncio.run(_verify())
+
+
+def test_0006_upgrade_backfill_and_downgrade_safety(
+    migrations_db_url: str,
+) -> None:
+    """T-029: 0006 backfills legacy corporate_action_key and blocks unsafe downgrades."""
+    from datetime import UTC, date, datetime, timedelta
+
+    run_alembic(migrations_db_url, "upgrade", "0005")
+    uid = uuid4()
+    aid = uuid4()
+    eid_active = uuid4()
+    eid_expired = uuid4()
+    now_utc = datetime.now(UTC)
+
+    async def _seed_0005() -> None:
+        engine = create_async_engine(migrations_db_url)
+        try:
+            async with engine.begin() as conn:
+                await conn.execute(text("SET LOCAL ROLE app_schema_owner"))
+                await conn.execute(
+                    text(
+                        "INSERT INTO shared.underlyings "
+                        "(underlying_id, market_code, ticker, instrument_class, "
+                        "currency, status, effective_start_date, known_at_ts_utc) "
+                        "VALUES (:uid, 'us', 'TST', 'equity', 'USD', 'active', "
+                        ":d, :ts)"
+                    ),
+                    {"uid": uid, "d": date(2026, 1, 1), "ts": now_utc},
+                )
+                await conn.execute(
+                    text(
+                        "INSERT INTO shared.corporate_actions "
+                        "(action_id, underlying_id, market_code, action_type, effective_date, "
+                        "known_at_ts_utc) "
+                        "VALUES (:aid, :uid, 'us', 'split', :d, :ts)"
+                    ),
+                    {"aid": aid, "uid": uid, "d": date(2026, 6, 1), "ts": now_utc},
+                )
+        finally:
+            await engine.dispose()
+
+    asyncio.run(_seed_0005())
+    run_alembic(migrations_db_url, "upgrade", "head")
+
+    async def _verify_backfill_and_seed_active_lease() -> None:
+        engine = create_async_engine(migrations_db_url)
+        try:
+            async with engine.begin() as conn:
+                rev = await conn.scalar(text("SELECT version_num FROM public.alembic_version"))
+                assert rev == "0006"
+                row = (
+                    await conn.execute(
+                        text(
+                            "SELECT corporate_action_key, status "
+                            "FROM shared.corporate_actions WHERE action_id = :aid"
+                        ),
+                        {"aid": aid},
+                    )
+                ).one()
+                assert row == (f"legacy:{uid}:split:2026-06-01", "announced")
+
+                await conn.execute(
+                    text(
+                        "INSERT INTO system.outbox_events "
+                        "(event_id, aggregate_type, aggregate_id, event_type, event_version, "
+                        "payload, occurred_at_utc, status, next_attempt_at_utc, "
+                        "lease_token, locked_by, locked_until_utc) "
+                        "VALUES (:id, 'A', '1', 'Ev', 1, '{}'::jsonb, :ts, 'PROCESSING', :ts, "
+                        ":tok, 'w1', :until)"
+                    ),
+                    {
+                        "id": eid_active,
+                        "ts": now_utc,
+                        "tok": uuid4(),
+                        "until": now_utc + timedelta(minutes=5),
+                    },
+                )
+                await conn.execute(
+                    text(
+                        "INSERT INTO system.outbox_events "
+                        "(event_id, aggregate_type, aggregate_id, event_type, event_version, "
+                        "payload, occurred_at_utc, status, next_attempt_at_utc, "
+                        "lease_token, locked_by, locked_until_utc) "
+                        "VALUES (:id, 'A', '2', 'Ev', 1, '{}'::jsonb, :ts, 'PROCESSING', :ts, "
+                        ":tok, 'w1', :until)"
+                    ),
+                    {
+                        "id": eid_expired,
+                        "ts": now_utc,
+                        "tok": uuid4(),
+                        "until": now_utc - timedelta(minutes=5),
+                    },
+                )
+        finally:
+            await engine.dispose()
+
+    asyncio.run(_verify_backfill_and_seed_active_lease())
+
+    # Downgrade MUST abort when an active lease exists.
+    with pytest.raises(Exception, match="active outbox leases"):
+        run_alembic(migrations_db_url, "downgrade", "0005")
+
+    async def _clear_active_lease_and_add_cancelled_ca() -> None:
+        engine = create_async_engine(migrations_db_url)
+        try:
+            async with engine.begin() as conn:
+                await conn.execute(
+                    text("DELETE FROM system.outbox_events WHERE event_id = :id"),
+                    {"id": eid_active},
+                )
+                await conn.execute(
+                    text(
+                        "INSERT INTO shared.corporate_actions "
+                        "(action_id, underlying_id, market_code, corporate_action_key, "
+                        "action_type, effective_date, status, known_at_ts_utc) "
+                        "VALUES (:aid, :uid, 'us', 'vendor:v:1', 'split', :d, 'cancelled', :ts)"
+                    ),
+                    {
+                        "aid": uuid4(),
+                        "uid": uid,
+                        "d": date(2026, 7, 1),
+                        "ts": now_utc + timedelta(seconds=1),
+                    },
+                )
+        finally:
+            await engine.dispose()
+
+    asyncio.run(_clear_active_lease_and_add_cancelled_ca())
+
+    # Downgrade MUST abort when cancelled corporate-action status would be lost.
+    with pytest.raises(Exception, match="corporate-action"):
+        run_alembic(migrations_db_url, "downgrade", "0005")
+
+    async def _remove_cancelled_ca() -> None:
+        engine = create_async_engine(migrations_db_url)
+        try:
+            async with engine.begin() as conn:
+                await conn.execute(
+                    text("DELETE FROM shared.corporate_actions WHERE status = 'cancelled'")
+                )
+        finally:
+            await engine.dispose()
+
+    asyncio.run(_remove_cancelled_ca())
+
+    # Safe downgrade succeeds and resets expired PROCESSING row to PENDING.
+    run_alembic(migrations_db_url, "downgrade", "0005")
+
+    async def _verify_downgraded() -> None:
+        engine = create_async_engine(migrations_db_url)
+        try:
+            async with engine.connect() as conn:
+                rev = await conn.scalar(text("SELECT version_num FROM public.alembic_version"))
+                assert rev == "0005"
+                st = await conn.scalar(
+                    text("SELECT status FROM system.outbox_events WHERE event_id = :id"),
+                    {"id": eid_expired},
+                )
+                assert st == "PENDING"
+        finally:
+            await engine.dispose()
+
+    asyncio.run(_verify_downgraded())
+    # Leave migrations_db_url at head.
+    run_alembic(migrations_db_url, "upgrade", "head")

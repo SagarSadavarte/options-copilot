@@ -63,8 +63,10 @@ class Settings(BaseSettings):
     redis_key_prefix: str = ""
 
     outbox_batch_size: int = 50
+    outbox_claim_batch_size: int | None = None
     outbox_max_attempts: int = 5
     outbox_poll_interval_seconds: float = 1.0
+    lease_duration_seconds: float = 30.0
 
     publish_timeout_seconds: float = 5.0
     lock_timeout_seconds: float = 10.0
@@ -93,6 +95,10 @@ class Settings(BaseSettings):
             name="idle_in_transaction_session_timeout_seconds",
         )
 
+    @property
+    def lease_duration_ms(self) -> int:
+        return seconds_to_ms(self.lease_duration_seconds, name="lease_duration_seconds")
+
     @field_validator("app_env", mode="before")
     @classmethod
     def _validate_app_env(cls, value: object) -> AppEnv:
@@ -118,6 +124,21 @@ class Settings(BaseSettings):
             self.idle_in_transaction_session_timeout_seconds,
             name="idle_in_transaction_session_timeout_seconds",
         )
+        lease_ms = seconds_to_ms(self.lease_duration_seconds, name="lease_duration_seconds")
+        if not (publish_ms < lease_ms):
+            raise ValueError(
+                "publish_timeout_seconds must be strictly less than lease_duration_seconds "
+                f"after millisecond conversion ({publish_ms}ms vs {lease_ms}ms)"
+            )
+        if self.outbox_claim_batch_size is not None:
+            if self.outbox_claim_batch_size < 1:
+                raise ValueError("outbox_claim_batch_size must be >= 1")
+            if self.outbox_claim_batch_size * publish_ms >= lease_ms:
+                raise ValueError(
+                    "outbox_claim_batch_size * publish_timeout_ms must be strictly less than "
+                    f"lease_duration_ms ({self.outbox_claim_batch_size * publish_ms}ms vs "
+                    f"{lease_ms}ms)"
+                )
         if not (publish_ms < lock_ms):
             raise ValueError(
                 "publish_timeout_seconds must be strictly less than lock_timeout_seconds "

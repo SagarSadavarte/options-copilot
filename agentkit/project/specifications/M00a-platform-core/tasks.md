@@ -50,7 +50,7 @@ approved_at: ""
 | `T-026`  | [x]    | M00a-R: Millisecond timeouts, `market_code` `^[a-z]{2,4}$` & OpenAPI `422` DTO    | `REQ-006`, `REQ-007`, `AC-006`, `AC-011`, `AC-014` (`B-01`, `B-04`, `V-02`)         | `T-025`                                                                   | `[T-026]`  |
 | `T-027`  | [x]    | M00a-R: OTel runtime wiring, `sync_engine`, metrics hooks & readiness/cleanup         | `REQ-017`, `AC-014` (`V-01`, `B-02`, `B-03`, `OP-01`)                                   | `T-026`                                                                   | `[T-027]`  |
 | `T-028`  | [x]    | M00a-R: Full regression, `verification-report.md` & `INDEX.md` sync                 | `AC-001`–`AC-016` (`D-01`, `D-02`)                                                         | `T-027`                                                                   | `[T-028]`  |
-| `T-029`  | [ ]    | M00a-R2: Outbox reliability (lease-based claim, `F1/F2/F8/F10` & `0006` lease DDL)  | `AC-017`, `AC-018`, `AC-024`, `AC-026` (`F1`, `F2`, `F8`, `F10`)                    | `T-028`                                                                   |              |
+| `T-029`  | [x]    | M00a-R2: Outbox reliability (lease-based claim, `F1/F2/F8/F10` & `0006` lease DDL)  | `AC-017`, `AC-018`, `AC-024`, `AC-026` (`F1`, `F2`, `F8`, `F10`)                    | `T-028`                                                                   | `[T-029]`  |
 | `T-030`  | [ ]    | M00a-R2: Historical partitions (`ensure_partition_range` & backfill tests, `F3`)    | `AC-019` (`F3`)                                                                                 | `T-029`                                                                   |              |
 | `T-031`  | [ ]    | M00a-R2: Lifecycle PIT reconstruction & UTC/cutoff validation (`F4`)                  | `AC-020` (`F4`)                                                                                 | `T-029`                                                                   |              |
 | `T-032`  | [ ]    | M00a-R2: Corporate action revisions (stable key & cancellation, `F5`)                 | `AC-021` (`F5`)                                                                                 | `T-031`                                                                   |              |
@@ -759,7 +759,7 @@ approved_at: ""
 
 ### `T-029`: M00a-R2 — Outbox reliability (`F1`, `F2`, `F8`, `F10`)
 
-- **Status:** `[ ]`
+- **Status:** `[x]`
 - **Links:** `AC-017`, `AC-018`, `AC-024`, `AC-026` (`F1`, `F2`, `F8`, `F10`)
 - **Depends On:** `T-028`
 - **Scope (Files / Components):**
@@ -770,9 +770,9 @@ approved_at: ""
   - `backend/src/options_copilot/bootstrap/{settings.py,container.py}` (`lease_duration_seconds=30.0`, fail-closed `ConfigurationError` for `NoopEventPublisher` in `APP_ENV=prod`)
   - `backend/tests/integration/test_outbox_relay.py`, `tests/unit/test_outbox_relay_backoff.py`, `tests/unit/test_settings_validation.py`, `tests/integration/test_markets_api.py`, `tests/integration/test_health_api.py`, `tests/integration/test_migrations.py` (0006 upgrade backfill, downgrade active-lease abort, and downgrade corporate-action history-loss abort)
 - **Definition of Done:**
-  - [ ] Failing tests written first covering `AC-017`, `AC-018`, `AC-024`, `AC-026` (per-event isolation, no lock held during publish, expired lease reclaim, stale worker fencing, equal-timestamp tie-breaker, repo timeout validation, fail-closed `prod` publisher).
-  - [ ] Unit, PostgreSQL 16 integration, `ruff`, `mypy --strict`, and `lint-imports` pass (zero `time.sleep`).
-  - [ ] Committed as `fix(outbox): implement lease-based relay, fail-closed prod publisher, and ordering [T-029]`.
+  - [x] Failing tests written first covering `AC-017`, `AC-018`, `AC-024`, `AC-026` (per-event isolation, no lock held during publish, expired lease reclaim, stale worker fencing, equal-timestamp tie-breaker, repo timeout validation, fail-closed `prod` publisher).
+  - [x] Unit, PostgreSQL 16 integration, `ruff`, `mypy --strict`, and `lint-imports` pass (zero `time.sleep`).
+  - [x] Committed as `fix(outbox): implement lease-based relay, fail-closed prod publisher, and ordering [T-029]`.
 
 ### `T-030`: M00a-R2 — Historical partitions (`F3`)
 
